@@ -2,6 +2,8 @@
 
 Trang tĩnh, tiếng Việt, cho điện thoại. Hai nghề: **phụ hồ** và **xe ôm** (Grab, Be, xe truyền thống).
 
+Tài liệu cho người sửa bài và cho agent: `AGENTS.md`, `docs/SRS.md`, `docs/PLAN.md`, `docs/TASKS.md`.
+
 Bản 1 có 52 câu và 21 thẻ cho phụ hồ, 64 câu và 20 thẻ cho xe ôm.
 
 Mỗi nghề có ba phần:
