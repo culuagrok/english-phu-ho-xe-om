@@ -1,8 +1,8 @@
 /* Chế độ 3D: điều khiển camera, nhập vai, khám phá, lớp chữ nổi trên cảnh. */
 import * as THREE from "./vendor/three.module.min.js";
-import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=3";
-import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=3";
-import { skyTex } from "./kit.js?v=3";
+import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=4";
+import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=4";
+import { skyTex } from "./kit.js?v=4";
 
 const $ = (s) => document.querySelector(s);
 const stageEl = $("#stage");
@@ -414,7 +414,7 @@ function enterExplore() {
   state.npc = "idle";
   state.talker = null;
   const at = state.phase === "done" ? quests().length : state.idx;
-  world.setStage(stageAt(at), false);
+  world.setStage(Object.assign({}, stageAt(at), { wait: false }), false);
   setMood(false);
   overview();
   renderPanel(true);
@@ -656,7 +656,8 @@ function updateOverlays() {
   const q = state.mode === "quest" ? quests()[state.idx] : null;
   const showAll = state.mode === "explore";
   const order = Object.keys(marks).map((id) => {
-    const f = objFocus(id, new THREE.Vector3());
+    const g = world.interactive[id].group;
+    const f = g.visible && shown(g) ? objFocus(id, new THREE.Vector3()) : null;
     const d = f ? f.distanceTo(camera.position) : 999;
     let pr = d;
     if (q && q.objectId === id) pr = -2;

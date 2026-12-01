@@ -6,15 +6,37 @@ import {
   corrugatedTex, latticeTex, labelCanvas, labelTex, qrTex, facadeTex, bake, makeHardHat,
   makeBikeHelmet, makePerson, setHat, pose, freezePose, makeBike, makeTree, makeStool, makeCone,
   makeCloud, addHitbox, makeWires, HIP
-} from "./kit.js?v=3";
+} from "./kit.js?v=4";
 
 const PI = Math.PI;
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+/* Gộp mesh tĩnh của một vật chạm được thành ít mesh (ít draw call), giữ vị trí/xoay/scale.
+   keep: con trực tiếp cần động (ẩn/hiện, xoay) thì để riêng. */
+function bakeLocal(g, keep) {
+  const parent = g.parent;
+  const pos = g.position.clone();
+  const rot = g.rotation.clone();
+  const sc = g.scale.clone();
+  if (parent) parent.remove(g);
+  (keep || []).forEach((k) => g.remove(k));
+  g.position.set(0, 0, 0);
+  g.rotation.set(0, 0, 0);
+  g.scale.set(1, 1, 1);
+  const b = bake(g);
+  (keep || []).forEach((k) => b.add(k));
+  b.position.copy(pos);
+  b.rotation.copy(rot);
+  b.scale.copy(sc);
+  if (parent) parent.add(b);
+  return b;
+}
 
 function makeRegistry() {
   const interactive = {};
   const hitboxes = [];
   function register(id, group, o) {
+    if (o.bake) group = bakeLocal(group, o.keep);
     const e = {
       group,
       focus: V3(o.focus || [0, 1, 0]),
@@ -114,11 +136,14 @@ export function buildConstructionWorld() {
   addTo(jib, G.box(0.8, 3.2, 0.8), texMat(toTex(latC, 1, 3), { alphaTest: 0.5 }), { p: [0, 2.1, 0] });
   const ties = makeWires([[[0, 3.6, 0], [18, 0.4, 0], 0.05], [[0, 3.6, 0], [-8.5, 0.4, 0], 0.05]], 0x374151);
   jib.add(ties);
-  addTo(jib, G.box(0.9, 0.4, 1.1), dark, { p: [13, -0.6, 0] });
-  addTo(jib, G.cyl(0.03, 0.03, 13.4, 4), dark, { p: [13, -7.4, 0] });
+  const trolley = new THREE.Group();
+  trolley.position.x = 13;
+  jib.add(trolley);
+  addTo(trolley, G.box(0.9, 0.4, 1.1), dark, { p: [0, -0.6, 0] });
+  const hookCable = addTo(trolley, G.cyl(0.03, 0.03, 1, 4), dark, {});
   const hook = new THREE.Group();
-  hook.position.set(13, -14.1, 0);
-  jib.add(hook);
+  hook.position.set(0, -14.1, 0);
+  trolley.add(hook);
   addTo(hook, G.box(0.5, 0.5, 0.35), mat(0xfacc15), {});
   [-0.5, 0.5].forEach((x) => addTo(hook, G.cyl(0.015, 0.015, 1.5, 3), dark, { p: [x * 0.8, -0.8, 0], r: [0, 0, x * 0.6] }));
   addTo(hook, G.box(1.4, 0.12, 1.1), wood, { p: [0, -1.55, 0] });
@@ -200,7 +225,6 @@ export function buildConstructionWorld() {
   addTo(bench, G.box(1.9, 0.1, 0.95), wood, { p: [0, 0.84, 0], cast: true, recv: true });
   addTo(bench, G.box(1.7, 0.06, 0.8), woodDark, { p: [0, 0.3, 0] });
   [[-0.82, -0.36], [0.82, -0.36], [-0.82, 0.36], [0.82, 0.36]].forEach(([x, z]) => addTo(bench, G.box(0.1, 0.8, 0.1), woodDark, { p: [x, 0.4, z], cast: true }));
-  addTo(bench, G.box(0.22, 0.1, 0.14), mat(0xdc2626), { p: [0.1, 0.94, 0.25] });
   addTo(bench, G.box(0.5, 0.18, 0.3), mat(0x2563eb), { p: [-0.2, 0.42, 0] });
 
   // Mây
@@ -220,7 +244,7 @@ export function buildConstructionWorld() {
   [[0.5, 2.3, 0.09, 0.55, 0.35], [0.36, 1.85, 0.1, 0.52, -0.4], [0.54, 1.4, 0.09, 0.55, 0.32], [0.42, 0.95, 0.08, 0.46, -0.25], [0.62, 2.05, 0.05, 0.3, 1.1]].forEach(([x, y, w, h, r]) => {
     addTo(wall, G.box(w, h, 0.05), crackM, { p: [x, y, 0.2], r: [0, 0, r] });
   });
-  register("wall", wall, { focus: [0.45, 1.5, 0.2], hit: [3, 2.8, 1], hitAt: [0.4, 1.4, 0.2], stand: [1.0, -3.6], viewR: 4.6 });
+  register("wall", wall, { bake: true, focus: [0.45, 1.5, 0.2], hit: [3, 2.8, 1], hitAt: [0.4, 1.4, 0.2], stand: [1.0, -3.6], viewR: 4.6 });
 
   // Thang
   const ladder = new THREE.Group();
@@ -230,7 +254,7 @@ export function buildConstructionWorld() {
   const alu = mat(0xc0c7cf, { shiny: 70 });
   [-0.28, 0.28].forEach((x) => addTo(ladder, G.box(0.07, 3.1, 0.07), alu, { p: [x, 1.55, 0], cast: true }));
   for (let i = 0; i < 7; i++) addTo(ladder, G.box(0.56, 0.05, 0.05), alu, { p: [0, 0.35 + i * 0.4, 0] });
-  register("ladder", ladder, { focus: [0, 1.6, 0], hit: [1.1, 3, 0.9], hitAt: [0, 1.5, 0], stand: [-2.1, -3.2] });
+  register("ladder", ladder, { bake: true, focus: [0, 1.6, 0], hit: [1.1, 3, 0.9], hitAt: [0, 1.5, 0], stand: [-2.1, -3.2] });
 
   // Gạch trên pallet
   const bricks = new THREE.Group();
@@ -239,7 +263,7 @@ export function buildConstructionWorld() {
   addTo(bricks, G.box(1.3, 0.14, 1.1), wood, { p: [0, 0.07, 0], cast: true });
   addTo(bricks, G.box(1.2, 0.8, 1.0), texMat(brickTex(2, 1.6)), { p: [0, 0.54, 0], cast: true });
   addTo(bricks, G.box(0.6, 0.4, 0.5), texMat(brickTex(1, 0.8)), { p: [1.1, 0.2, 0.4], r: [0, 0.4, 0], cast: true });
-  register("bricks", bricks, { focus: [0, 0.8, 0], hit: [1.8, 1.4, 1.5], hitAt: [0.2, 0.6, 0], stand: [-4.3, -2.3] });
+  register("bricks", bricks, { bake: true, focus: [0, 0.8, 0], hit: [1.8, 1.4, 1.5], hitAt: [0.2, 0.6, 0], stand: [-4.3, -2.3] });
 
   // Búa trên bàn
   const hammer = new THREE.Group();
@@ -250,7 +274,7 @@ export function buildConstructionWorld() {
   addTo(hammer, G.cyl(0.028, 0.034, 0.5, 8), mat(0xd97706), { p: [0, 0.035, 0], r: [0, 0, PI / 2], cast: true });
   addTo(hammer, G.box(0.07, 0.07, 0.24), mat(0x64748b, { shiny: 90 }), { p: [0.25, 0.035, 0.02], cast: true });
   addTo(hammer, G.cone(0.035, 0.1, 4), mat(0x64748b, { shiny: 90 }), { p: [0.25, 0.035, -0.15], r: [-PI / 2, 0, 0] });
-  register("hammer", hammer, { focus: [0.1, 0.05, 0], hit: [0.8, 0.5, 0.7], hitAt: [0.1, 0.1, 0], stand: [1.9, 0.1], viewR: 2.8 });
+  register("hammer", hammer, { bake: true, focus: [0.1, 0.05, 0], hit: [0.8, 0.5, 0.7], hitAt: [0.1, 0.1, 0], stand: [1.9, 0.1], viewR: 2.8 });
 
   // Máy khoan
   const drill = new THREE.Group();
@@ -264,7 +288,7 @@ export function buildConstructionWorld() {
   addTo(drill, G.box(0.28, 0.1, 0.1), drillY, { p: [0.06, 0.31, 0], cast: true });
   addTo(drill, G.cyl(0.03, 0.04, 0.06, 8), dark, { p: [0.23, 0.31, 0], r: [0, 0, PI / 2] });
   addTo(drill, G.cyl(0.008, 0.008, 0.16, 5), mat(0xd1d5db, { shiny: 100 }), { p: [0.33, 0.31, 0], r: [0, 0, PI / 2] });
-  register("drill", drill, { focus: [0.05, 0.2, 0], hit: [0.7, 0.7, 0.6], hitAt: [0.05, 0.2, 0], stand: [3.0, 0.1], viewR: 2.8 });
+  register("drill", drill, { bake: true, focus: [0.05, 0.2, 0], hit: [0.7, 0.7, 0.6], hitAt: [0.05, 0.2, 0], stand: [3.0, 0.1], viewR: 2.8 });
 
   // Bao xi măng
   const cement = new THREE.Group();
@@ -286,7 +310,7 @@ export function buildConstructionWorld() {
   lean.rotation.set(0, 1.2, 1.1);
   lean.castShadow = true;
   cement.add(lean);
-  register("cement", cement, { focus: [0, 0.6, 0], hit: [1.8, 1.3, 1.5], hitAt: [0.2, 0.55, 0.1], stand: [-2.0, 0.2] });
+  register("cement", cement, { bake: true, focus: [0, 0.6, 0], hit: [1.8, 1.3, 1.5], hitAt: [0.2, 0.55, 0.1], stand: [-2.0, 0.2] });
 
   // Cát + xẻng
   const sand = new THREE.Group();
@@ -297,7 +321,7 @@ export function buildConstructionWorld() {
   addTo(sand, G.cyl(0.03, 0.03, 1.4, 6), mat(0x92400e), { p: [0.25, 1.05, 0.1], r: [0, 0, -0.35], cast: true });
   addTo(sand, G.box(0.3, 0.34, 0.04), mat(0x64748b, { shiny: 70 }), { p: [0.0, 0.42, 0.1], r: [0, 0, -0.35] });
   addTo(sand, G.box(0.22, 0.05, 0.06), mat(0x1f2937), { p: [0.49, 1.68, 0.1], r: [0, 0, -0.35] });
-  register("shovel", sand, { focus: [0, 0.7, 0], hit: [2.4, 1.8, 2], hitAt: [0, 0.7, 0], stand: [-2.5, 2.6] });
+  register("shovel", sand, { bake: true, focus: [0, 0.7, 0], hit: [2.4, 1.8, 2], hitAt: [0, 0.7, 0], stand: [-2.5, 2.6] });
 
   // Mũ bảo hộ trên thùng gỗ
   const helmetBox = new THREE.Group();
@@ -310,7 +334,7 @@ export function buildConstructionWorld() {
   crateHelmet.scale.setScalar(1.25);
   helmetBox.add(crateHelmet);
   addTo(helmetBox, G.box(0.22, 0.05, 0.16), mat(0xf97316), { p: [-0.22, 0.72, 0.22], r: [0, 0.5, 0] });
-  register("helmet", helmetBox, { focus: [0, 0.9, 0], hit: [1.2, 1.5, 1.2], hitAt: [0, 0.7, 0], stand: [3.3, 2.8], viewR: 3.2 });
+  register("helmet", helmetBox, { bake: true, keep: [crateHelmet], focus: [0, 0.9, 0], hit: [1.2, 1.5, 1.2], hitAt: [0, 0.7, 0], stand: [3.3, 2.8], viewR: 3.2 });
 
   // Vũng nước + biển báo chữ A
   const wet = new THREE.Group();
@@ -325,7 +349,7 @@ export function buildConstructionWorld() {
   wet.add(aSign);
   const wetM = texMat(labelTex("WET\nFLOOR", "#facc15", "#1a1612", 192, 256, 54));
   [-1, 1].forEach((s) => addTo(aSign, G.box(0.5, 0.74, 0.03), wetM, { p: [0, 0.36, 0.13 * s], r: [0.2 * s, s > 0 ? 0 : PI, 0], cast: true }));
-  register("wet", wet, { focus: [0.2, 0.3, 0], hit: [2.8, 0.9, 2], hitAt: [0, 0.4, 0], stand: [0.3, 2.9], viewR: 4 });
+  register("wet", wet, { bake: true, focus: [0.2, 0.3, 0], hit: [2.8, 0.9, 2], hitAt: [0, 0.4, 0], stand: [0.3, 2.9], viewR: 4 });
 
   // Tủ điện + dây cáp chạy về phía vũng nước
   const power = new THREE.Group();
@@ -352,7 +376,7 @@ export function buildConstructionWorld() {
     30, 0.03, 5
   );
   stat.add(new THREE.Mesh(cable, dark));
-  register("power", power, { focus: [0, 1.4, 0], hit: [1.1, 2.0, 1.0], hitAt: [0, 1.1, 0], stand: [4.0, -2.2], viewR: 3.2 });
+  register("power", power, { bake: true, focus: [0, 1.4, 0], hit: [1.1, 2.0, 1.0], hitAt: [0, 1.1, 0], stand: [4.0, -2.2], viewR: 3.2 });
 
   // Xô nước
   const bucket = new THREE.Group();
@@ -361,7 +385,7 @@ export function buildConstructionWorld() {
   addTo(bucket, G.cyl(0.3, 0.24, 0.5, 14), mat(0x2563eb, { shiny: 40 }), { p: [0, 0.25, 0], cast: true });
   addTo(bucket, G.cyl(0.27, 0.27, 0.02, 14), mat(0x7dd3fc, { shiny: 100 }), { p: [0, 0.45, 0] });
   addTo(bucket, G.torus(0.3, 0.012, 4, 16, PI), steel, { p: [0, 0.5, 0], r: [0, 0, 0] });
-  register("water", bucket, { focus: [0, 0.4, 0], hit: [0.9, 0.9, 0.9], hitAt: [0, 0.4, 0], stand: [-1.4, 1.8], viewR: 2.8 });
+  register("water", bucket, { bake: true, focus: [0, 0.4, 0], hit: [0.9, 0.9, 0.9], hitAt: [0, 0.4, 0], stand: [-1.4, 1.8], viewR: 2.8 });
 
   // Máy trộn bê tông (quay)
   const mixer = new THREE.Group();
@@ -382,6 +406,206 @@ export function buildConstructionWorld() {
   addTo(drum, G.cyl(0.28, 0.5, 0.4, 12), orange, { p: [0, 0.5, 0], cast: true });
   addTo(drum, G.cyl(0.5, 0.3, 0.3, 12), orange, { p: [0, -0.45, 0] });
   addTo(drum, G.box(0.08, 0.6, 1.02), mat(0xc2410c), {});
+
+
+  /* ---------- Vật cho các cảnh thêm ---------- */
+  stat.updateMatrixWorld(true);
+  const officeAt = (lx, ly, lz) => office.localToWorld(new THREE.Vector3(lx, ly, lz));
+  const officeStand = (lx, lz) => {
+    const v = officeAt(lx, 0, lz);
+    return [v.x, v.z];
+  };
+
+  // Đồng hồ trên cửa Ban chỉ huy (6 giờ 50 sáng)
+  const clockC = document.createElement("canvas");
+  clockC.width = clockC.height = 128;
+  const ck2 = clockC.getContext("2d");
+  ck2.fillStyle = "#1f2937";
+  ck2.fillRect(0, 0, 128, 128);
+  ck2.fillStyle = "#fffdf8";
+  ck2.beginPath();
+  ck2.arc(64, 64, 58, 0, PI * 2);
+  ck2.fill();
+  ck2.strokeStyle = "#1a1612";
+  ck2.lineCap = "round";
+  for (let i = 0; i < 12; i++) {
+    const a = (i * PI) / 6;
+    ck2.lineWidth = i % 3 ? 3 : 7;
+    ck2.beginPath();
+    ck2.moveTo(64 + Math.sin(a) * 42, 64 - Math.cos(a) * 42);
+    ck2.lineTo(64 + Math.sin(a) * 52, 64 - Math.cos(a) * 52);
+    ck2.stroke();
+  }
+  const clockHand = (a, len, w) => {
+    ck2.lineWidth = w;
+    ck2.beginPath();
+    ck2.moveTo(64, 64);
+    ck2.lineTo(64 + Math.sin(a) * len, 64 - Math.cos(a) * len);
+    ck2.stroke();
+  };
+  clockHand(((6 + 50 / 60) * PI) / 6, 28, 8);
+  clockHand((50 / 60) * PI * 2, 42, 4);
+  ck2.fillStyle = "#dc2626";
+  ck2.beginPath();
+  ck2.arc(64, 64, 6, 0, PI * 2);
+  ck2.fill();
+  const clock = new THREE.Group();
+  clock.position.copy(officeAt(-1.8, 2.3, 1.22));
+  clock.rotation.y = office.rotation.y;
+  root.add(clock);
+  addTo(clock, G.cyl(0.25, 0.25, 0.07, 20), mat(0x1f2937), { r: [PI / 2, 0, 0] });
+  addTo(clock, G.plane(0.35, 0.35), texMat(toTex(clockC)), { p: [0, 0, 0.04] });
+  register("clock", clock, { bake: true, focus: [0, 0, 0.1], hit: [0.9, 0.9, 0.5], hitAt: [0, 0, 0.1], stand: officeStand(-1.5, 3.1), viewR: 3.2 });
+
+  // Hộp cứu thương trên vách Ban chỉ huy
+  const aid = new THREE.Group();
+  aid.position.copy(officeAt(-0.85, 1.45, 1.22));
+  aid.rotation.y = office.rotation.y;
+  root.add(aid);
+  const aidRed = mat(0xdc2626);
+  addTo(aid, G.box(0.5, 0.4, 0.15), mat(0xf8fafc), { p: [0, 0, 0.08], cast: true });
+  addTo(aid, G.box(0.26, 0.08, 0.02), aidRed, { p: [0, 0, 0.165] });
+  addTo(aid, G.box(0.08, 0.26, 0.02), aidRed, { p: [0, 0, 0.165] });
+  addTo(aid, G.box(0.16, 0.04, 0.05), mat(0x94a3b8), { p: [0, 0.22, 0.08] });
+  register("firstaid", aid, { bake: true, focus: [0, 0, 0.1], hit: [0.8, 0.7, 0.5], hitAt: [0, 0, 0.1], stand: officeStand(-0.6, 2.3), viewR: 3 });
+
+  // Găng tay trên thùng nhựa xanh
+  const gloveM = mat(0xf97316);
+  const cuffM = mat(0x1f2937);
+  function makeGlove(parent, p, ry) {
+    const g = new THREE.Group();
+    g.position.set(p[0], p[1], p[2]);
+    g.rotation.y = ry;
+    parent.add(g);
+    addTo(g, G.box(0.13, 0.035, 0.15), gloveM, { cast: true });
+    for (let i = 0; i < 4; i++) addTo(g, G.box(0.026, 0.03, 0.09), gloveM, { p: [-0.045 + i * 0.03, 0, 0.115] });
+    addTo(g, G.box(0.03, 0.03, 0.08), gloveM, { p: [0.08, 0, 0.03], r: [0, -0.6, 0] });
+    addTo(g, G.box(0.14, 0.045, 0.07), cuffM, { p: [0, 0, -0.1] });
+  }
+  const gloveBox = new THREE.Group();
+  gloveBox.position.set(4.7, 0.16, 0.5);
+  gloveBox.rotation.y = 0.3;
+  root.add(gloveBox);
+  addTo(gloveBox, G.box(0.62, 0.42, 0.46), mat(0x1d4ed8), { p: [0, 0.21, 0], cast: true, recv: true });
+  addTo(gloveBox, G.box(0.66, 0.04, 0.5), mat(0x1e40af), { p: [0, 0.42, 0] });
+  let crateGloves = new THREE.Group();
+  crateGloves.position.y = 0.46;
+  crateGloves.scale.setScalar(1.4);
+  gloveBox.add(crateGloves);
+  makeGlove(crateGloves, [-0.09, 0, 0], 0.3);
+  makeGlove(crateGloves, [0.1, 0.012, 0.02], -0.4);
+  crateGloves = bakeLocal(crateGloves);
+  register("gloves", gloveBox, { bake: true, keep: [crateGloves], focus: [0, 0.5, 0], hit: [0.9, 0.8, 0.8], hitAt: [0, 0.4, 0], stand: [4.3, 1.75], viewR: 2.8 });
+
+  // Hộp đinh trên bàn gỗ
+  const nails = new THREE.Group();
+  nails.position.set(3.05, 1.05, -0.88);
+  nails.rotation.y = 0.2;
+  nails.scale.setScalar(1.4);
+  root.add(nails);
+  addTo(nails, G.box(0.2, 0.08, 0.14), mat(0xb45309), { p: [0, 0.04, 0], cast: true });
+  addTo(nails, G.box(0.18, 0.005, 0.12), mat(0x78350f), { p: [0, 0.082, 0] });
+  const nailM = mat(0xcbd5e1, { shiny: 90 });
+  for (let i = 0; i < 9; i++) {
+    addTo(nails, G.cyl(0.005, 0.004, 0.09, 4), nailM, { p: [-0.06 + (i % 3) * 0.06, 0.1, -0.04 + Math.floor(i / 3) * 0.04], r: [(rnd() - 0.5) * 0.7, 0, (rnd() - 0.5) * 0.7] });
+  }
+  [[0.17, 0.005, 0.05, 1.2], [0.2, 0.005, -0.04, 0.4]].forEach(([x, y, z, r]) => addTo(nails, G.cyl(0.005, 0.004, 0.09, 4), nailM, { p: [x, y, z], r: [0, r, PI / 2] }));
+  register("nails", nails, { bake: true, focus: [0, 0.08, 0], hit: [0.42, 0.35, 0.35], hitAt: [0.03, 0.08, 0], stand: [2.75, 0.2], viewR: 2.6 });
+
+  // Bồn nước inox + ống nước chạy ngang (khớp nối bị rò)
+  const pvc = mat(0xd1d5db, { shiny: 40 });
+  const tank = new THREE.Group();
+  tank.position.set(-2.6, 0.16, 3.75);
+  stat.add(tank);
+  const inox = mat(0xe5e7eb, { shiny: 110 });
+  addTo(tank, G.cyl(0.42, 0.42, 1.1, 16), inox, { p: [0, 0.9, 0], cast: true });
+  addTo(tank, G.sph(0.42, 16, 8), inox, { p: [0, 1.45, 0], s: [1, 0.3, 1] });
+  [0.55, 1.2].forEach((y) => addTo(tank, G.torus(0.425, 0.02, 4, 20), steel, { p: [0, y, 0], r: [PI / 2, 0, 0] }));
+  [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].forEach(([x, z]) => addTo(tank, G.box(0.05, 0.35, 0.05), dark, { p: [x, 0.17, z] }));
+  addTo(tank, G.box(0.24, 0.12, 0.02), texMat(labelTex("INOX", "#1d4ed8", "#ffffff", 128, 64, 40, false)), { p: [0, 0.95, 0.425] });
+  addTo(stat, G.cyl(0.05, 0.05, 5.6, 8), pvc, { p: [0.2, 0.26, 2.45], r: [0, 0, PI / 2], cast: true });
+  addTo(stat, G.cyl(0.05, 0.05, 1.3, 8), pvc, { p: [-2.6, 0.26, 3.1], r: [PI / 2, 0, 0] });
+  addTo(stat, G.sph(0.065, 8, 6), pvc, { p: [-2.6, 0.26, 2.45] });
+  [-1.8, -0.5, 1.7, 2.6].forEach((x) => addTo(stat, G.box(0.18, 0.18, 0.12), texMat(brickTex(0.3, 0.3)), { p: [x, 0.17, 2.45] }));
+  const pipeG = new THREE.Group();
+  pipeG.position.set(0.6, 0.16, 2.45);
+  root.add(pipeG);
+  addTo(pipeG, G.cyl(0.075, 0.075, 0.24, 10), mat(0x6b7280, { shiny: 60 }), { p: [0, 0.1, 0], r: [0, 0, PI / 2], cast: true });
+  addTo(pipeG, G.cyl(0.035, 0.035, 0.12, 8), mat(0x6b7280, { shiny: 60 }), { p: [0, 0.2, 0] });
+  const spray = new THREE.Group();
+  spray.position.set(0, 0.14, -0.06);
+  pipeG.add(spray);
+  const dropM = mat(0x7dd3fc, { shiny: 100, opacity: 0.85 });
+  const drops = [];
+  addTo(spray, G.cone(0.09, 0.5, 8), mat(0xbae6fd, { opacity: 0.45 }), { p: [0, 0.12, -0.18], r: [-1.0, 0, 0] });
+  for (let i = 0; i < 26; i++) {
+    const m = addTo(spray, G.sph(0.022, 6, 4), dropM, {});
+    drops.push({ m, ph: i / 26, sx: (rnd() - 0.5) * 0.5, sz: -0.4 - rnd() * 0.55, h: 0.45 + rnd() * 0.25 });
+  }
+  register("pipe", pipeG, { bake: true, keep: [spray], focus: [0, 0.25, -0.2], hit: [1.0, 0.8, 0.9], hitAt: [0, 0.25, -0.2], stand: [1.35, 3.3], viewR: 2.8 });
+
+  // Xà sắt chữ I trên hai khúc gỗ
+  const beam = new THREE.Group();
+  beam.position.set(6.4, 0.16, -0.35);
+  root.add(beam);
+  [-1.1, 1.1].forEach((x) => addTo(beam, G.box(0.22, 0.14, 0.7), woodDark, { p: [x, 0.07, -0.1], cast: true }));
+  const ibeam = mat(0x9a3412, { shiny: 30 });
+  [0, -0.28].forEach((z) => {
+    addTo(beam, G.box(3.0, 0.03, 0.2), ibeam, { p: [0, 0.155, z], cast: true });
+    addTo(beam, G.box(3.0, 0.24, 0.025), ibeam, { p: [0, 0.29, z], cast: true });
+    addTo(beam, G.box(3.0, 0.03, 0.2), ibeam, { p: [0, 0.425, z], cast: true });
+  });
+  register("beam", beam, { bake: true, focus: [0, 0.35, -0.1], hit: [3.3, 0.8, 1.0], hitAt: [0, 0.3, -0.1], stand: [5.6, 0.8], viewR: 3.2 });
+
+  // Chỗ ăn trưa: nền xi măng, bạt che, bàn nhựa, cơm hộp, bình trà đá
+  addTo(stat, G.box(3.6, 0.16, 3.2), conc, { p: [-8.7, 0.08, 1.0], recv: true });
+  [[-1.55, -1.35], [1.55, -1.35], [-1.55, 1.35], [1.55, 1.35]].forEach(([x, z]) => addTo(stat, G.cyl(0.035, 0.035, 2.4, 6), steel, { p: [-8.7 + x, 1.36, 1.0 + z], cast: true }));
+  addTo(stat, G.box(3.3, 0.03, 2.9), mat(0x2563eb, { side: THREE.DoubleSide }), { p: [-8.7, 2.52, 1.0], r: [0.08, 0, 0], cast: true });
+  const lunch = new THREE.Group();
+  lunch.position.set(-8.7, 0.16, 0.9);
+  root.add(lunch);
+  const tableM = mat(0x1d4ed8);
+  addTo(lunch, G.box(1.1, 0.05, 0.75), tableM, { p: [0, 0.56, 0], cast: true });
+  [[-0.5, -0.33], [0.5, -0.33], [-0.5, 0.33], [0.5, 0.33]].forEach(([x, z]) => addTo(lunch, G.box(0.05, 0.54, 0.05), tableM, { p: [x, 0.27, z] }));
+  [[-0.85, 0, 0xdc2626], [0.85, 0.05, 0xdc2626], [0.1, 0.72, 0x1d4ed8]].forEach(([x, z, c]) => {
+    const s = makeStool(c);
+    s.position.set(x, 0, z);
+    lunch.add(s);
+  });
+  const foam = mat(0xf8fafc);
+  [[-0.3, -0.12, 0.2], [-0.05, 0.14, -0.3]].forEach(([x, z, r]) => {
+    addTo(lunch, G.box(0.24, 0.08, 0.18), foam, { p: [x, 0.63, z], r: [0, r, 0], cast: true });
+  });
+  addTo(lunch, G.box(0.24, 0.05, 0.18), foam, { p: [0.18, 0.61, -0.1], r: [0, -0.1, 0] });
+  addTo(lunch, G.box(0.21, 0.02, 0.15), mat(0xfefce8), { p: [0.18, 0.64, -0.1], r: [0, -0.1, 0] });
+  addTo(lunch, G.box(0.08, 0.02, 0.06), mat(0x16a34a), { p: [0.13, 0.655, -0.12] });
+  addTo(lunch, G.box(0.07, 0.02, 0.05), mat(0xb45309), { p: [0.24, 0.655, -0.08] });
+  addTo(lunch, G.cyl(0.11, 0.11, 0.32, 12), mat(0xf97316), { p: [0.38, 0.75, 0.18], cast: true });
+  addTo(lunch, G.cyl(0.075, 0.075, 0.05, 10), mat(0xf8fafc), { p: [0.38, 0.93, 0.18] });
+  [[0.18, 0.25], [0.28, 0.02]].forEach(([x, z]) => addTo(lunch, G.cyl(0.035, 0.03, 0.09, 8), mat(0xd97706, { opacity: 0.8 }), { p: [x, 0.63, z] }));
+  register("lunch", lunch, { bake: true, focus: [0, 0.7, 0], hit: [1.6, 1.2, 1.4], hitAt: [0, 0.55, 0], stand: [-7.3, 1.7], viewR: 3.2 });
+
+  // Máy trộn: khói khi hỏng
+  const smoke = new THREE.Group();
+  smoke.position.set(-0.4, 1.55, 0);
+  mixer.add(smoke);
+  const smokeM = mat(0x4b5563, { opacity: 0.55 });
+  const puffs = [0, 1, 2, 3].map(() => addTo(smoke, G.sph(0.14, 8, 6), smokeM, {}));
+  register("mixer", mixer, { focus: [0.1, 1.1, 0], hit: [1.8, 2, 1.2], hitAt: [0, 0.9, 0], stand: [5.0, 3.1], viewR: 3.4 });
+
+  // Kiện gạch trên móc cẩu: khi tới cảnh này, cẩu quay tới và hạ xuống gần bạn
+  const HOOK_AT = [-3.6, -4.2];
+  const hookDx = HOOK_AT[0] - jib.position.x;
+  const hookDz = HOOK_AT[1] - jib.position.z;
+  const HOOK_ROT = Math.atan2(-hookDz, hookDx);
+  const HOOK_X = Math.hypot(hookDx, hookDz);
+  const HOOK_Y = 4.6 - jib.position.y;
+  let craneK = 0;
+  const hookSpot = new THREE.Group();
+  hookSpot.position.set(HOOK_AT[0], 0.16, HOOK_AT[1]);
+  root.add(hookSpot);
+  register("hook", hookSpot, { focus: [0, 3.3, 0], stand: [-3.3, -2.5], viewR: 3.4 });
+  hitboxes.push(addHitbox(hook, "hook", [1.8, 1.6, 1.5], [0, -1.1, 0]));
 
   /* ---------- NGƯỜI ---------- */
   const boss = makePerson({ skin: 0xf0c4a0, shirt: 0xf8fafc, longSleeve: true, vest: 0xf97316, pants: 0x334155, hat: "hard", hatColor: 0xf8fafc, collar: 0xe2e8f0 });
@@ -411,6 +635,7 @@ export function buildConstructionWorld() {
   player.root.rotation.y = PI;
   root.add(player.root);
   const playerHat = makeHardHat(0xfacc15);
+  const playerGloves = player.arms.map((a) => addTo(a.el, G.sph(0.082, 10, 8), gloveM, { p: [0, -0.29, 0] }));
 
   // Góc nhìn mặc định theo chỗ đứng: camera sau lưng người chơi, lệch sang bên.
   root.updateMatrixWorld(true);
@@ -432,6 +657,11 @@ export function buildConstructionWorld() {
     e.standPos = new THREE.Vector3(e.stand[0], 0.16, e.stand[1]);
     e.lookAt = tmp.clone();
   });
+  // Vật treo trên tường / trên cao: nhìn ngang hơn
+  interactive.clock.view.y = 0.5;
+  interactive.firstaid.view.y = 0.7;
+  interactive.hook.view.set(3.4, 0.4, 6.0);
+  interactive.beam.view.set(-3.0, 2.8, 2.6);
 
   const baked = bake(stat);
   root.add(baked);
@@ -440,10 +670,20 @@ export function buildConstructionWorld() {
   let faceAt = null;
   const helmetLook = interactive.helmet.lookAt;
 
+  let leak = false;
+  let mixerOff = false;
   function setStage(st) {
-    const on = !!(st && st.helmetOn);
+    st = st || {};
+    const on = !!st.helmetOn;
     setHat(player, on ? playerHat : null);
     crateHelmet.visible = !on;
+    const gl = !!st.gloves;
+    playerGloves.forEach((m) => (m.visible = gl));
+    crateGloves.visible = !gl;
+    leak = !!st.leak;
+    spray.visible = leak;
+    mixerOff = !!st.mixerOff;
+    smoke.visible = mixerOff;
   }
 
   const startPos = player.root.position.clone();
@@ -476,10 +716,31 @@ export function buildConstructionWorld() {
       return null;
     },
     update(t, dt, ctx) {
-      jib.rotation.y = Math.sin(t * 0.11) * 0.7 + 0.25;
+      // Cẩu: quay tới và hạ kiện gạch khi cảnh "Coi chừng đầu" đang mở
+      craneK += ((ctx.activeId === "hook" ? 1 : 0) - craneK) * Math.min(1, dt * 0.9);
+      const ck = craneK * craneK * (3 - 2 * craneK);
+      const osc = Math.sin(t * 0.11) * 0.7 + 0.25;
+      jib.rotation.y = osc + (HOOK_ROT - osc) * ck;
+      trolley.position.x = 13 + (HOOK_X - 13) * ck;
+      hook.position.y = -14.1 + (HOOK_Y + 14.1) * ck;
+      hookCable.scale.y = -0.7 - hook.position.y;
+      hookCable.position.y = (-0.7 + hook.position.y) / 2;
       hook.rotation.z = Math.sin(t * 0.9) * 0.05;
       hook.rotation.x = Math.cos(t * 0.7) * 0.04;
-      drum.rotation.y += dt * 2.2;
+      if (!mixerOff) drum.rotation.y += dt * 2.2;
+      else {
+        puffs.forEach((m, i) => {
+          const u = (t * 0.45 + i / puffs.length) % 1;
+          m.position.set(u * 0.35, u * 1.3, Math.sin(u * 6 + i) * 0.08);
+          m.scale.setScalar(0.5 + u * 1.6);
+        });
+      }
+      if (leak) {
+        drops.forEach((d) => {
+          const u = (t * 1.5 + d.ph) % 1;
+          d.m.position.set(d.sx * u, d.h * 4 * u * (1 - u) - 0.16 * u, d.sz * u);
+        });
+      }
       clouds.forEach((c, i) => {
         c.position.x += dt * (0.25 + i * 0.05);
         if (c.position.x > 40) c.position.x = -40;
@@ -512,7 +773,7 @@ export function buildConstructionWorld() {
       }
       pose(boss, bm, t, dt, ctx.talker === "boss");
 
-      if (ctx.talker === "coworker" || ctx.activeId === "coworker") {
+      if (ctx.talker === "coworker" || ctx.activeId === "coworker" || ctx.activeId === "beam") {
         turnTo(coworker.root, Math.atan2(p.x - coworker.root.position.x, p.z - coworker.root.position.z), dt * 4);
         pose(coworker, "idle", t, dt, ctx.talker === "coworker");
       } else {
@@ -521,8 +782,8 @@ export function buildConstructionWorld() {
       }
 
       crateHelmet.rotation.y = ctx.activeId === "helmet" ? t * 1.4 : crateHelmet.rotation.y;
-      hammer.position.y = 1.07 + (ctx.activeId === "hammer" ? 0.05 + Math.sin(t * 4) * 0.03 : 0);
-      drill.position.y = 1.05 + (ctx.activeId === "drill" ? 0.05 + Math.sin(t * 4) * 0.03 : 0);
+      interactive.hammer.group.position.y = 1.07 + (ctx.activeId === "hammer" ? 0.05 + Math.sin(t * 4) * 0.03 : 0);
+      interactive.drill.group.position.y = 1.05 + (ctx.activeId === "drill" ? 0.05 + Math.sin(t * 4) * 0.03 : 0);
     }
   };
 }
@@ -827,7 +1088,7 @@ export function buildStreetWorld() {
     addTo(tl, G.box(0.34, 0.05, 0.16), mat(0x111827), { p: [-2.4, y + 0.15, 0.22] });
   });
   [[lampR, 2.82], [lampY, 2.6], [lampG, 2.38]].forEach(([m, y]) => addTo(tl, G.sph(0.08, 10, 6), m, { p: [0, y, 0.32], s: [1, 1, 0.5] }));
-  register("traffic", tl, { focus: [-2.2, 2.4, 1.6], view: [-1.4, 1.6, 9.0], hit: [3.4, 5.6, 1.2], hitAt: [-1.3, 2.8, 0] });
+  register("traffic", tl, { bake: true, focus: [-2.2, 2.4, 1.6], view: [-1.4, 1.6, 9.0], hit: [3.4, 5.6, 1.2], hitAt: [-1.3, 2.8, 0] });
 
   // Mũi tên sơn trên đường + mũi tên xanh nổi
   const arrowG = new THREE.Group();
@@ -841,7 +1102,7 @@ export function buildStreetWorld() {
   const greenGlow = mat(0x22c55e, { emissive: 0x16a34a, ei: 0.7 });
   addTo(floatArrow, G.box(0.4, 0.12, 1.1), greenGlow, { p: [0, 0, 0.35], cast: true });
   addTo(floatArrow, G.cone(0.55, 0.8, 4), greenGlow, { p: [0, 0, -0.55], r: [-PI / 2, 0, PI / 4], s: [1, 1, 0.25] });
-  register("straight", arrowG, { focus: [0, 0.6, 0], view: [-1.8, 3.4, 7.2], hit: [1.6, 1.6, 2.6], hitAt: [0, 0.6, 0] });
+  register("straight", arrowG, { bake: true, keep: [floatArrow], focus: [0, 0.6, 0], view: [-1.8, 3.4, 7.2], hit: [1.6, 1.6, 2.6], hitAt: [0, 0.6, 0] });
 
   // Biển STOP ở điểm trả khách
   const stopG = new THREE.Group();
@@ -874,7 +1135,7 @@ export function buildStreetWorld() {
   const stopM = texMat(toTex(oc), { alphaTest: 0.5 });
   addTo(stopG, G.plane(0.85, 0.85), stopM, { p: [0.06, 2.15, 0], r: [0, PI / 2, 0] });
   addTo(stopG, G.plane(0.85, 0.85), stopM, { p: [0.05, 2.15, 0], r: [0, -PI / 2, 0] });
-  register("stop", stopG, { focus: [0, 1.5, 0], view: [6.4, 1.6, 4.2], hit: [1.4, 2.8, 1.4], hitAt: [0, 1.4, 0] });
+  register("stop", stopG, { bake: true, focus: [0, 1.5, 0], view: [6.4, 1.6, 4.2], hit: [1.4, 2.8, 1.4], hitAt: [0, 1.4, 0] });
 
   // Bảng QR trước quán cà phê
   const qrG = new THREE.Group();
@@ -886,7 +1147,7 @@ export function buildStreetWorld() {
   addTo(qrG, G.box(0.66, 0.86, 0.04), mat(0x1d4ed8), { p: [0, 1.05, 0], r: [-0.15, 0, 0], cast: true });
   addTo(qrG, G.plane(0.5, 0.5), texMat(qrTex()), { p: [0, 1.0, 0.03], r: [-0.15, 0, 0] });
   addTo(qrG, G.plane(0.56, 0.12), texMat(labelTex("QUÉT MÃ", "#1d4ed8", "#ffffff", 256, 56, 40, false)), { p: [0, 1.38, 0.08], r: [-0.15, 0, 0] });
-  register("qr", qrG, { focus: [0, 1.0, 0], view: [2.6, 1.5, 4.6], hit: [1.1, 1.8, 1], hitAt: [0, 0.9, 0] });
+  register("qr", qrG, { bake: true, focus: [0, 1.0, 0], view: [2.6, 1.5, 4.6], hit: [1.1, 1.8, 1], hitAt: [0, 0.9, 0] });
 
   // Ghế nhựa + mũ bảo hiểm cho khách
   const stoolG = new THREE.Group();
@@ -897,7 +1158,7 @@ export function buildStreetWorld() {
   stoolHelmet.position.set(0, 0.55, 0);
   stoolHelmet.scale.setScalar(1.2);
   stoolG.add(stoolHelmet);
-  register("helmet", stoolG, { focus: [0, 0.7, 0], view: [-3.8, 2.2, 2.4], hit: [1.0, 1.2, 1.0], hitAt: [0, 0.5, 0] });
+  register("helmet", stoolG, { bake: true, keep: [stoolHelmet], focus: [0, 0.7, 0], view: [-3.8, 2.2, 2.4], hit: [1.0, 1.2, 1.0], hitAt: [0, 0.5, 0] });
 
   /* ---------- Xe của bạn + tài xế + khách ---------- */
   const bike = makeBike(0x15803d);
@@ -971,7 +1232,7 @@ export function buildStreetWorld() {
     }
     return best;
   }
-  const U = { hotel: 0, light: nearestU(pathPts[3]), road: nearestU(pathPts[8]), dest: 1 };
+  const U = { hotel: 0, light: nearestU(pathPts[3]), turn: nearestU(pathPts[6]), road: nearestU(pathPts[8]), dest: 1 };
   let curU = 0;
   let tgtU = 0;
   let speed = 0;
@@ -1023,6 +1284,24 @@ export function buildStreetWorld() {
   ambient("bike", 0x1d4ed8, { axis: "z", fixed: -1.6, from: -50, to: 24, pos: 18, v: 5.2, rot: 0 });
   ambient("bike", 0x111827, { axis: "x", fixed: -12.2, from: -54, to: 36, pos: -40, v: 5.8, rot: PI / 2 });
   ambient("bike", 0x7c3aed, { axis: "x", fixed: -12.3, from: -54, to: 36, pos: 4, v: 5.8, rot: PI / 2 });
+
+  // Ổ gà sau khúc rẽ, có cọc tiêu và biển "CHẠY CHẬM"
+  const holeG = new THREE.Group();
+  holeG.position.set(-6.8, 0, -14.85);
+  root.add(holeG);
+  addTo(holeG, G.cyl(0.5, 0.44, 0.03, 12), mat(0x2b2724), { p: [0, 0.012, 0], s: [1, 1, 0.7] });
+  addTo(holeG, G.cyl(0.36, 0.36, 0.02, 12), mat(0x5b7c8f, { shiny: 120, opacity: 0.85 }), { p: [0.05, 0.026, 0], s: [1, 1, 0.65] });
+  [[0.6, 0.6], [-0.7, 0.45], [0.75, -0.5], [-0.55, -0.6]].forEach(([x, z]) => {
+    const c = makeCone();
+    c.position.set(x, 0, z);
+    holeG.add(c);
+  });
+  const slowSign = new THREE.Group();
+  slowSign.position.set(0.1, 0, 0.75);
+  holeG.add(slowSign);
+  const slowM = texMat(labelTex("CHẠY\nCHẬM", "#facc15", "#1a1612", 192, 256, 50));
+  [-1, 1].forEach((s) => addTo(slowSign, G.box(0.5, 0.7, 0.03), slowM, { p: [0, 0.34, 0.12 * s], r: [0.2 * s, s > 0 ? 0 : PI, 0], cast: true }));
+  register("hole", holeG, { bake: true, focus: [0, 0.3, 0], view: [2.4, 2.4, 4.4], hit: [2.0, 1.2, 2.0], hitAt: [0, 0.4, 0] });
   const streetHit = new THREE.Group();
   streetHit.position.set(-1.8, 0, 8);
   root.add(streetHit);
@@ -1044,6 +1323,18 @@ export function buildStreetWorld() {
       speed = 0;
       placeBike(0);
     }
+    // Dòng xe: lúc chờ đèn đỏ thì nhìn ngã tư, còn lại nhìn đoạn trước khách sạn
+    if (st.bike === "light") {
+      streetHit.position.set(1.8, 0, -9);
+      interactive.street.focus.set(0, 1.4, 0);
+      interactive.street.view.set(-6.0, 5.1, 9.5);
+    } else {
+      streetHit.position.set(-1.8, 0, 8);
+      interactive.street.focus.set(0, 1.0, -4);
+      interactive.street.view.set(-5.5, 2.6, 6.5);
+    }
+    // wait: khách còn trong khách sạn, chưa ra
+    tourist.root.visible = !st.wait;
     setHat(tourist, st.helmet ? touristHelmet : null);
     stoolHelmet.visible = !st.helmet;
     pax = !!st.pax;
@@ -1053,6 +1344,8 @@ export function buildStreetWorld() {
       tourist.root.rotation.set(0, 0, 0);
       tourist.holdLeft = false;
       phone.visible = false;
+      // Khách ngồi sau: nhìn chéo từ hông sau để tài xế không che khách
+      interactive.tourist.view.set(4.4, 1.5, 1.2);
     } else {
       if (tourist.root.parent !== root) root.add(tourist.root);
       const spot = st.bike === "hotel" ? HOTEL_SPOT : DEST_SPOT;
@@ -1062,7 +1355,7 @@ export function buildStreetWorld() {
       tourist.holdLeft = touristAt === "hotel";
       phone.visible = touristAt === "hotel";
       // Ở khách sạn nhìn từ phía bắc để xe không che khách; ở quán thì ngược lại.
-      interactive.tourist.view.x = touristAt === "hotel" ? -1.8 : 1.6;
+      interactive.tourist.view.set(touristAt === "hotel" ? -1.8 : 1.6, 1.6, 5.0);
     }
   }
   setStage(null, false);
@@ -1079,6 +1372,7 @@ export function buildStreetWorld() {
     speakers: { player: driver, tourist },
     get defaultView() {
       if (tgtU > U.road - 0.001) return { focus: [-11.5, 1.0, -16.5], pos: [-5.0, 6.0, -6.8] };
+      if (tgtU > U.light + 0.001) return { focus: [-4.0, 1.0, -15.2], pos: [1.8, 6.0, -6.4] };
       if (tgtU > U.hotel + 0.001) return { focus: [1.8, 1.4, -9.0], pos: [-4.2, 6.5, 0.5] };
       return { focus: [2.4, 1.2, -0.6], pos: [-4.4, 5.2, 9.2] };
     },
