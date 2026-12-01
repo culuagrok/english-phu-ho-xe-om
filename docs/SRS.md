@@ -17,7 +17,7 @@ Mục đích: nói được câu ngắn lúc làm việc. Giao diện toàn ti�
 | `phu-ho` | Phụ hồ | Nhận việc; Hỏi dụng cụ, vật liệu; An toàn lao động; Báo lỗi, sự cố; Giờ làm và lương |
 | `xe-om` | Xe ôm | Đón khách; Hỏi đường, chỉ đường; Báo giá; Chờ khách; Thanh toán; Khách nước ngoài |
 
-Bản 1: phụ hồ 52 câu và 21 thẻ; xe ôm 64 câu và 20 thẻ. Mỗi tình huống khoảng 8–12 câu.
+Hiện tại: phụ hồ 58 câu và 21 thẻ; xe ôm 72 câu và 20 thẻ. Mỗi tình huống 10–12 câu.
 
 Một trang `index.html`. Điều hướng bằng hash, không có trang HTML riêng:
 
@@ -144,17 +144,18 @@ window.JOB_DATA["phu-ho"] = {
 
 Phiên âm là chữ Việt để đọc ra gần tiếng Anh Mỹ. Không chắc thì rút câu tiếng Anh, không bịa âm. Quy ước đang dùng:
 
-- Gạch ngang giữa tiếng: `quó-tơ`, `hén-mét`.
+- Gạch ngang giữa tiếng: `quó-tơ`, `heo-mét`.
 - Âm **s** viết `x` (`x-tóp`, `x-trết`) để miền Nam không đọc thành «sh». Âm **sh** viết `s` (`sô`, `sớt`).
 - **th** gió viết `th` (`thénh`). **th** hữu thanh viết `đ` (`đơ` = the, `đít` = this).
 - **d** đầu âm viết `đ`. Âm **z** viết `d` (`id` = is, `thao-dơn` = thousand).
 - **w** viết `qu` (`quó-tơ`). **you** viết `iu`. **your** viết `io`.
-- Âm cuối: p/b/f/v → `p`; t/d/s/sh → `t`; k → `c`. Tiếng kết bằng p, t, c có dấu sắc (`lép`, `x-tóp`, `quớc`).
+- Âm cuối: p/b/f/v → `p`; t/d/s/sh/ch → `t` (`mất` = much, `tất` = touch); k → `c` (`tếc` = take, `brếc` = break). Tiếng kết bằng p, t, c có dấu sắc (`lép`, `x-tóp`, `quớc`).
+- Âm **l** cuối vần chuyển sang âm tiếng Việt tự nhiên: `/ɛl/` → `eo` (`heo-pơ`, `heo-mét`, `hô-teo`, `queo-câm`), `/eɪl/` → `êu` (`nêu`), `/ɪl/` → `iu` (`đriu`, `quiu`), `/ɔːl/` → `o` (`co` = call, `quo` = wall). Không viết vần không có trong tiếng Việt như `-ol`, `-k`, `-ain`.
 - `/aɪ/` → `ai` (`rai`). `/aʊ/` → `ao` (`hao`). `/eɪ/` → `ây` hoặc `ê` (`pây`, `x-trết`). Nguyên âm lịm → `ơ`.
 - Cụm đầu khó thì gạch: `x-trết`, `p-lít`, `g-lấp`.
 - Mẫu đã chốt: How much? = `hao mất?` · Thank you = `thénh kiu` · water = `quó-tơ` · left = `lép` · right = `rai` · straight = `x-trết`.
 
-Bộ `say` hiện tại chưa được rà hết. Ví dụ `helper` đang là `hép-pơ`, có thể cần gần `heo-pơ` hơn. Việc rà là một lượt cho **mọi** câu và thẻ, không sửa một mục rồi dừng. Xem `docs/TASKS.md`.
+Đã rà một lượt toàn bộ `say` ở cả hai file data và có script kiểm tra nhanh `node scripts/check-data.mjs`.
 
 ## 7. Tiêu chí nghiệm thu
 
