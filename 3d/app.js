@@ -1,8 +1,8 @@
 /* Chế độ 3D: điều khiển camera, nhập vai, khám phá, lớp chữ nổi trên cảnh. */
 import * as THREE from "./vendor/three.module.min.js";
-import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=2";
-import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=2";
-import { skyTex } from "./kit.js?v=2";
+import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=3";
+import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=3";
+import { skyTex } from "./kit.js?v=3";
 
 const $ = (s) => document.querySelector(s);
 const stageEl = $("#stage");

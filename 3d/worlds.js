@@ -6,7 +6,7 @@ import {
   corrugatedTex, latticeTex, labelCanvas, labelTex, qrTex, facadeTex, bake, makeHardHat,
   makeBikeHelmet, makePerson, setHat, pose, freezePose, makeBike, makeTree, makeStool, makeCone,
   makeCloud, addHitbox, makeWires, HIP
-} from "./kit.js?v=2";
+} from "./kit.js?v=3";
 
 const PI = Math.PI;
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -1061,6 +1061,8 @@ export function buildStreetWorld() {
       tourist.root.rotation.set(0, spot.r, 0);
       tourist.holdLeft = touristAt === "hotel";
       phone.visible = touristAt === "hotel";
+      // Ở khách sạn nhìn từ phía bắc để xe không che khách; ở quán thì ngược lại.
+      interactive.tourist.view.x = touristAt === "hotel" ? -1.8 : 1.6;
     }
   }
   setStage(null, false);
