@@ -61,6 +61,20 @@ for (const jid of expectedJobs) {
   console.log(`${jid}: ${job.situations.length} tình huống, ${phraseCount} câu, ${job.cards.length} thẻ`);
 }
 
+// Kiểm tra đồng bộ ?v= trong index.html với VERSION trong sw.js
+const indexHtml = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const swJs = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+const htmlVersions = [...new Set([...indexHtml.matchAll(/\?v=(\d+)/g)].map((m) => m[1]))];
+const swVerMatch = swJs.match(/var\s+VERSION\s*=\s*"(\d+)"/);
+if (htmlVersions.length !== 1) {
+  errors.push(`index.html có nhiều phiên bản ?v= khác nhau: ${htmlVersions.join(", ")}`);
+}
+if (!swVerMatch) {
+  errors.push("sw.js thiếu khai báo var VERSION = \"...\"");
+} else if (htmlVersions[0] && swVerMatch[1] !== htmlVersions[0]) {
+  errors.push(`Lệch phiên bản cache: index.html dùng ?v=${htmlVersions[0]} nhưng sw.js dùng VERSION="${swVerMatch[1]}"`);
+}
+
 if (errors.length) {
   console.error("PHÁT HIỆN LỖI DỮ LIỆU:");
   for (const e of errors) console.error(" -", e);

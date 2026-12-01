@@ -1,0 +1,19 @@
+{
+  "name": "Học tiếng Anh — Phụ hồ & Xe ôm",
+  "short_name": "Tiếng Anh nghề",
+  "description": "Câu ngắn để nói lúc làm việc cho phụ hồ và xe ôm.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3ead7",
+  "theme_color": "#f3ead7",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

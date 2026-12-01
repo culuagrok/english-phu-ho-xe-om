@@ -144,7 +144,7 @@
       jobLink(data["phu-ho"], HAT, "Công trường: nhận việc, dụng cụ, an toàn, lương") +
       jobLink(data["xe-om"], BIKE, "Chạy xe: đón khách, chỉ đường, giá, tiền") +
       "</nav>" +
-      '<p class="fine">Không cần đăng nhập. Máy chỉ lưu trên điện thoại: câu đã thuộc và điểm kiểm tra.</p>' +
+      '<p class="fine">Không cần đăng nhập. Mở một lần là xem lại được khi mất mạng. Máy chỉ lưu trên điện thoại: câu đã thuộc và điểm kiểm tra.</p>' +
       "</div>";
   }
 
@@ -906,4 +906,10 @@
   });
 
   render();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
 })();
