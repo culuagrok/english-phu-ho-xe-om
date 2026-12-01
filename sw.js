@@ -1,5 +1,5 @@
 /* Cache offline tối giản. Luôn tăng VERSION cùng lúc với ?v= trong index.html. */
-var VERSION = "6";
+var VERSION = "7";
 var CACHE = "ehpxo-v" + VERSION;
 var ASSETS = [
   "./",
@@ -44,6 +44,7 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf("/3d/") !== -1) return;
 
   if (req.mode === "navigate") {
     e.respondWith(

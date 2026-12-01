@@ -146,6 +146,11 @@
       jobLink(data["phu-ho"], HAT, "Công trường: nhận việc, dụng cụ, an toàn, lương") +
       jobLink(data["xe-om"], BIKE, "Chạy xe: đón khách, chỉ đường, giá, tiền") +
       "</nav>" +
+      '<a class="exp-3d-btn" href="3d/">' +
+      '<span class="exp-3d-tag">Thử nghiệm 3D</span>' +
+      '<span class="exp-3d-title">Nhập vai Công trường &amp; Phố 3D</span>' +
+      '<span class="exp-3d-blurb">Chạm vào cái búa, mũ bảo hộ, đèn đỏ, khách Tây ngay trong khung cảnh 3D</span>' +
+      "</a>" +
       '<p class="fine">Không cần đăng nhập. Mở một lần là xem lại được khi mất mạng. Máy chỉ lưu trên điện thoại: câu đã thuộc và điểm kiểm tra.</p>' +
       "</div>";
   }
