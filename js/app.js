@@ -104,11 +104,13 @@
 
   function topbar(href, label, title) {
     return (
-      '<header class="topbar"><a class="back" href="' +
+      '<header class="topbar"><nav aria-label="Điều hướng"><a class="back" href="' +
       href +
+      '" aria-label="Quay về ' +
+      esc(label) +
       '">← ' +
       esc(label) +
-      "</a><h1>" +
+      '</a></nav><h1 tabindex="-1">' +
       esc(title) +
       "</h1></header>"
     );
@@ -136,7 +138,7 @@
     app.innerHTML =
       '<div class="wrap home">' +
       '<p class="eyebrow">Dành cho điện thoại</p>' +
-      "<h1>Học tiếng Anh</h1>" +
+      '<h1 tabindex="-1">Học tiếng Anh</h1>' +
       '<p class="lede">Câu ngắn để nói lúc làm việc. Bấm <strong>Nghe</strong> để nghe tiếng Anh, rồi đọc theo phiên âm.</p>' +
       '<nav class="job-list" aria-label="Chọn nghề">' +
       jobLink(data["phu-ho"], HAT, "Công trường: nhận việc, dụng cụ, an toàn, lương") +
@@ -403,9 +405,11 @@
       "</p>" +
       '<button type="button" class="flash-card' +
       (flash.flipped ? " is-back" : "") +
-      '" data-flip aria-label="' +
+      '" data-flip aria-pressed="' +
+      (flash.flipped ? "true" : "false") +
+      '" aria-label="' +
       (flash.flipped ? "Mặt tiếng Việt. Bấm để lật lại." : "Mặt tiếng Anh. Bấm để lật.") +
-      '"><span class="flash-face">' +
+      '"><span class="flash-face" aria-live="polite">' +
       flashFaceHtml(card, flash.flipped) +
       "</span></button>" +
       speakBtn(card.en, true) +
@@ -522,8 +526,12 @@
     q.options.forEach(function (opt, i) {
       var cls = "opt";
       var disabled = quiz.picked !== null;
-      if (disabled && norm(opt) === norm(q.answer)) cls += " is-right";
-      if (disabled && quiz.picked === i && norm(opt) !== norm(q.answer)) cls += " is-wrong";
+      var isRight = disabled && norm(opt) === norm(q.answer);
+      var isWrong = disabled && quiz.picked === i && norm(opt) !== norm(q.answer);
+      if (isRight) cls += " is-right";
+      if (isWrong) cls += " is-wrong";
+      var prefix = isRight ? "✓ " : isWrong ? "✗ " : i + 1 + ". ";
+      var optLang = q.enToVi ? "vi" : "en";
       html +=
         '<button type="button" class="' +
         cls +
@@ -531,19 +539,26 @@
         i +
         '"' +
         (disabled ? " disabled" : "") +
-        ">" +
+        '><span class="opt-tag" aria-hidden="true">' +
+        prefix +
+        '</span><span lang="' +
+        optLang +
+        '">' +
         esc(opt) +
-        "</button>";
+        "</span></button>";
     });
     html += "</div>";
     if (quiz.picked !== null) {
       var correct = norm(q.options[quiz.picked]) === norm(q.answer);
+      var ansLang = q.enToVi ? "vi" : "en";
       html +=
         '<div class="feedback ' +
         (correct ? "is-right" : "is-wrong") +
-        '" role="status">' +
+        '" role="status" tabindex="-1">' +
         '<p class="feedback-msg">' +
-        (correct ? "Đúng rồi!" : "Chưa đúng. Đáp án: " + esc(q.answer)) +
+        (correct
+          ? "✓ Đúng rồi!"
+          : '✗ Chưa đúng. Đáp án: <span lang="' + ansLang + '">' + esc(q.answer) + "</span>") +
         "</p>" +
         '<p class="say"><span class="say-label">Đọc</span> <span lang="vi">' +
         esc(q.say) +
@@ -621,6 +636,15 @@
     return { parts: parts, job: job };
   }
 
+  function focusSafe(el) {
+    if (!el || typeof el.focus !== "function") return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch (e) {
+      el.focus();
+    }
+  }
+
   function render(opts) {
     opts = opts || {};
     var y = opts.keepScroll ? window.scrollY : 0;
@@ -639,6 +663,9 @@
       window.requestAnimationFrame(function () {
         window.scrollTo(0, y);
       });
+    }
+    if (opts.focusHeading) {
+      focusSafe(app.querySelector("h1"));
     }
   }
 
@@ -780,6 +807,7 @@
       if (!card) return;
       flash.flipped = !flash.flipped;
       flipEl.classList.toggle("is-back", flash.flipped);
+      flipEl.setAttribute("aria-pressed", flash.flipped ? "true" : "false");
       flipEl.setAttribute(
         "aria-label",
         flash.flipped ? "Mặt tiếng Việt. Bấm để lật lại." : "Mặt tiếng Anh. Bấm để lật."
@@ -807,7 +835,10 @@
       }
       render({ keepScroll: true });
       var fb = app.querySelector(".feedback");
-      if (fb && fb.scrollIntoView) fb.scrollIntoView({ block: "nearest" });
+      if (fb) {
+        if (fb.scrollIntoView) fb.scrollIntoView({ block: "nearest" });
+        focusSafe(fb);
+      }
       return;
     }
 
@@ -818,7 +849,7 @@
         quiz.index += 1;
         quiz.picked = null;
       }
-      render();
+      render({ focusHeading: true });
       return;
     }
 
@@ -826,8 +857,15 @@
       window.Speech.stop();
       var curQuiz = parseHash();
       if (curQuiz.job) ensureQuiz(curQuiz.job, true);
-      render();
+      render({ focusHeading: true });
     }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var cur = parseHash();
+    if (!cur.job || cur.parts[1] !== "cards" || !flash || !flash.order.length) return;
+    if (e.key === "ArrowRight") stepCard("next");
+    else if (e.key === "ArrowLeft") stepCard("prev");
   });
 
   app.addEventListener(
@@ -864,7 +902,7 @@
     var cur = parseHash();
     var view = cur.parts[1] || "home";
     if (view !== "quiz") quiz = null;
-    render();
+    render({ focusHeading: true });
   });
 
   render();

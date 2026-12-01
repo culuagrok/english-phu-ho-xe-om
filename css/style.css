@@ -37,6 +37,11 @@ button, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent
   outline-offset: 2px;
 }
 
+h1[tabindex="-1"]:focus:not(:focus-visible),
+.feedback[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .wrap {
   max-width: 640px;
   margin: 0 auto;
@@ -354,11 +359,18 @@ p { margin: 0 0 10px; }
 .opt.is-right, .feedback.is-right {
   background: var(--good-bg);
   border-color: var(--good);
+  border-width: 3px;
 }
 
 .opt.is-wrong, .feedback.is-wrong {
   background: var(--bad-bg);
   border-color: var(--bad);
+  border-width: 3px;
+}
+
+.opt-tag {
+  display: inline-block;
+  margin-right: 6px;
 }
 
 .feedback {
