@@ -27,3 +27,14 @@
 - [x] Rà accessibility: quản lý focus `<h1>` và phản hồi Quiz, thuộc tính `lang` trên đáp án, ký hiệu `✓`/`✗` không phụ thuộc màu, `aria-pressed`/`aria-live` trên thẻ từ.
 - [x] Bổ sung `manifest.webmanifest` và `sw.js` offline tối giản (tự xóa cache cũ khi đổi `VERSION` / `?v=`).
 - [x] Tăng `?v=6` ở `index.html`, kiểm tra local và URL Pages thật.
+
+## Đã xong (nâng cấp chế độ 3D thử nghiệm, `3d/`)
+
+- [x] Giao diện: thanh trên một hàng (← 2D, Phụ hồ/Xe ôm, ⚙️), tab Nhập vai/Khám phá trong bảng dưới, thanh tiến độ theo cảnh, nút thu gọn bảng, màn ngang thấp thì bảng sang phải.
+- [x] Màn hình tải cho mạng yếu (hiện link bản 2D sau 6 giây), báo rõ khi máy không có WebGL2, gợi ý thao tác lần đầu.
+- [x] Lớp chữ nổi trên cảnh: nhãn tên vật (Khám phá), nhãn vật cần tìm, bong bóng thoại trên đầu người nói, mũi tên vàng ở mép màn hình khi vật nằm ngoài khung nhìn.
+- [x] Camera: kéo xoay có quán tính, chụm 2 ngón / nút ＋－ để phóng to, nút 🎯 và 🗺️, tự canh giữa vùng trống giữa thanh trên và bảng dưới, bám theo xe khi xe chạy.
+- [x] Kịch bản: Phụ hồ 11 cảnh, Xe ôm 10 cảnh, thêm dạng «nghe chủ/khách nói rồi chọn nghĩa». Chọn sai thì hiện nghĩa của câu sai. Chỉ dùng câu có sẵn trong `data/`.
+- [x] Lưu tiến độ và điểm «đúng ngay lần đầu» ở khóa `ehpxo:v1:3d`, mở lại đúng cảnh đang chơi.
+- [x] Cảnh 3D chi tiết hơn: người có khớp, mặt, chớp mắt, mở miệng khi nói, đi bộ; texture vẽ bằng canvas; công trường có khung nhà, giàn giáo, cẩu tháp, máy trộn, hàng rào; phố có nhà ống, cột điện, quán vỉa hè, xe chạy. Xe ôm chạy thật: đi thẳng, dừng đèn đỏ, rẽ trái, khách ngồi sau.
+- [x] Máy yếu: gộp mesh tĩnh, đồ họa Nhẹ/Đẹp trong ⚙️, tự chuyển Nhẹ khi dưới ~22 hình/giây.

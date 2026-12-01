@@ -1,939 +1,1148 @@
-/* Dựng 2 thế giới 3D low-poly bằng Three.js thuần: Công trường (Phụ hồ) và Đường phố (Xe ôm). */
+/* Hai cảnh 3D low-poly, dựng bằng Three.js thuần: Công trường (Phụ hồ) và Phố (Xe ôm).
+   Vật tĩnh được gộp (bake) để máy yếu ít draw call. Vật chạm được nằm riêng, có hộp chạm to. */
+import * as THREE from "./vendor/three.module.min.js";
+import {
+  rnd, reseed, pick, mat, texMat, G, addTo, toTex, noiseTex, brickTex, tileTex, stripeTex,
+  corrugatedTex, latticeTex, labelCanvas, labelTex, qrTex, facadeTex, bake, makeHardHat,
+  makeBikeHelmet, makePerson, setHat, pose, freezePose, makeBike, makeTree, makeStool, makeCone,
+  makeCloud, addHitbox, makeWires, HIP
+} from "./kit.js?v=2";
 
-function makeLabelTexture(text, bg, fg, w, h, fontSize) {
-  const c = document.createElement("canvas");
-  c.width = w || 256;
-  c.height = h || 96;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = bg || "#fffdf8";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = "#1a1612";
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, c.width - 8, c.height - 8);
-  ctx.fillStyle = fg || "#1a1612";
-  ctx.font = "800 " + (fontSize || 42) + "px system-ui, Segoe UI, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, c.width / 2, c.height / 2 + 2);
-  return c;
-}
+const PI = Math.PI;
+const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
-function makeQrTexture() {
-  const c = document.createElement("canvas");
-  c.width = 192;
-  c.height = 192;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, 192, 192);
-  ctx.fillStyle = "#111111";
-  const drawFinder = (x, y) => {
-    ctx.fillRect(x, y, 42, 42);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x + 6, y + 6, 30, 30);
-    ctx.fillStyle = "#111111";
-    ctx.fillRect(x + 12, y + 12, 18, 18);
-  };
-  drawFinder(14, 14);
-  drawFinder(136, 14);
-  drawFinder(14, 136);
-  const pattern = [
-    [66, 20], [84, 20], [102, 20], [72, 38], [96, 38], [114, 38],
-    [20, 70], [44, 70], [68, 70], [92, 70], [116, 70], [140, 70], [160, 70],
-    [32, 92], [56, 92], [86, 92], [110, 92], [146, 92],
-    [20, 114], [48, 114], [74, 114], [98, 114], [126, 114], [156, 114],
-    [72, 140], [96, 140], [124, 140], [150, 140],
-    [84, 160], [110, 160], [138, 160], [160, 160]
-  ];
-  pattern.forEach(([px, py]) => ctx.fillRect(px, py, 14, 14));
-  return c;
-}
-
-function makeCharacter(THREE, opts) {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: opts.skin || 0xf1c29b, roughness: 0.75 });
-  const shirt = new THREE.MeshStandardMaterial({ color: opts.shirt || 0x2563eb, roughness: 0.7 });
-  const pants = new THREE.MeshStandardMaterial({ color: opts.pants || 0x1e293b, roughness: 0.8 });
-  const shoe = new THREE.MeshStandardMaterial({ color: 0x1f1916, roughness: 0.85 });
-
-  // Legs
-  const legGeo = new THREE.BoxGeometry(0.24, 0.72, 0.24);
-  const leftLeg = new THREE.Mesh(legGeo, pants);
-  leftLeg.position.set(-0.15, 0.38, 0);
-  leftLeg.castShadow = true;
-  const rightLeg = new THREE.Mesh(legGeo, pants);
-  rightLeg.position.set(0.15, 0.38, 0);
-  rightLeg.castShadow = true;
-  g.add(leftLeg, rightLeg);
-
-  // Shoes
-  const shoeGeo = new THREE.BoxGeometry(0.26, 0.14, 0.34);
-  const lShoe = new THREE.Mesh(shoeGeo, shoe);
-  lShoe.position.set(-0.15, 0.07, 0.04);
-  const rShoe = new THREE.Mesh(shoeGeo, shoe);
-  rShoe.position.set(0.15, 0.07, 0.04);
-  g.add(lShoe, rShoe);
-
-  // Torso
-  const body = new THREE.Group();
-  body.position.set(0, 0.74, 0);
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.34), shirt);
-  torso.position.y = 0.37;
-  torso.castShadow = true;
-  body.add(torso);
-
-  if (opts.vest) {
-    const vestMat = new THREE.MeshStandardMaterial({ color: opts.vest, roughness: 0.6 });
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.62, 0.36), vestMat);
-    vest.position.y = 0.39;
-    body.add(vest);
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x423805, roughness: 0.4 });
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.67, 0.08, 0.38), stripeMat);
-    stripe.position.y = 0.28;
-    body.add(stripe);
-  }
-
-  if (opts.backpack) {
-    const pack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.56, 0.24),
-      new THREE.MeshStandardMaterial({ color: opts.backpack, roughness: 0.7 })
-    );
-    pack.position.set(0, 0.4, -0.26);
-    pack.castShadow = true;
-    body.add(pack);
-  }
-
-  // Arms
-  const armGeo = new THREE.BoxGeometry(0.2, 0.64, 0.2);
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.42, 0.66, 0);
-  const leftArm = new THREE.Mesh(armGeo, shirt);
-  leftArm.position.y = -0.26;
-  leftArm.castShadow = true;
-  leftArmPivot.add(leftArm);
-  body.add(leftArmPivot);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.42, 0.66, 0);
-  const rightArm = new THREE.Mesh(armGeo, shirt);
-  rightArm.position.y = -0.26;
-  rightArm.castShadow = true;
-  rightArmPivot.add(rightArm);
-  body.add(rightArmPivot);
-
-  // Head
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.96, 0);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), skin);
-  head.castShadow = true;
-  headGroup.add(head);
-
-  // Eyes
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1612 });
-  const eyeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.03);
-  const lEye = new THREE.Mesh(eyeGeo, eyeMat);
-  lEye.position.set(-0.1, 0.04, 0.22);
-  const rEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rEye.position.set(0.1, 0.04, 0.22);
-  headGroup.add(lEye, rEye);
-
-  // Hair or helmet
-  if (opts.helmetColor) {
-    const helm = makeHelmetMesh(THREE, opts.helmetColor);
-    helm.position.set(0, 0.16, 0);
-    helm.scale.setScalar(0.95);
-    headGroup.add(helm);
-  } else {
-    const hair = new THREE.Mesh(
-      new THREE.BoxGeometry(0.47, 0.16, 0.47),
-      new THREE.MeshStandardMaterial({ color: opts.hair || 0x4b2e19, roughness: 0.9 })
-    );
-    hair.position.y = 0.2;
-    headGroup.add(hair);
-  }
-
-  body.add(headGroup);
-  g.add(body);
-  g.userData.rig = { body, headGroup, leftArmPivot, rightArmPivot };
-  return g;
-}
-
-function makeHelmetMesh(THREE, color) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: color || 0xfacc15, roughness: 0.35, metalness: 0.1 });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), mat);
-  dome.castShadow = true;
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.04, 18), mat);
-  brim.position.set(0, 0.02, 0.04);
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.42), mat);
-  ridge.position.set(0, 0.24, 0);
-  g.add(dome, brim, ridge);
-  return g;
-}
-
-function addHitbox(THREE, parent, id, size, offset) {
-  const hit = new THREE.Mesh(
-    new THREE.BoxGeometry(size[0], size[1], size[2]),
-    new THREE.MeshBasicMaterial({ visible: false })
-  );
-  if (offset) hit.position.set(offset[0], offset[1], offset[2]);
-  hit.userData.objectId = id;
-  parent.add(hit);
-  return hit;
-}
-
-function makeCloud(THREE, x, y, z, scale) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
-  const parts = [
-    [0, 0, 0, 1.3],
-    [1.1, -0.15, 0.1, 0.95],
-    [-1.1, -0.2, -0.1, 0.9]
-  ];
-  parts.forEach(([px, py, pz, r]) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
-    m.position.set(px, py, pz);
-    g.add(m);
-  });
-  g.position.set(x, y, z);
-  g.scale.setScalar(scale || 1);
-  return g;
-}
-
-export function buildConstructionWorld(THREE) {
-  const root = new THREE.Group();
+function makeRegistry() {
   const interactive = {};
   const hitboxes = [];
-  const animated = {};
-
-  function register(id, group, focusPos, camPos, hitSize, hitOffset) {
-    interactive[id] = { group, focusPos, camPos };
-    const hb = addHitbox(THREE, group, id, hitSize, hitOffset);
-    hitboxes.push(hb);
+  function register(id, group, o) {
+    const e = {
+      group,
+      focus: V3(o.focus || [0, 1, 0]),
+      view: V3(o.view || [0, 1.6, 4]),
+      viewLocal: !!o.viewLocal,
+      stand: o.stand || null,
+      viewR: o.viewR || 3.6
+    };
+    interactive[id] = e;
+    if (o.hit) hitboxes.push(addHitbox(group, id, o.hit, o.hitAt));
+    return e;
   }
+  return { interactive, hitboxes, register };
+}
 
-  // Ground: sunlit compacted construction dirt + concrete pad
-  const dirt = new THREE.Mesh(
-    new THREE.PlaneGeometry(56, 56),
-    new THREE.MeshStandardMaterial({ color: 0xd9b98b, roughness: 0.96 })
+function turnTo(obj, yaw, k) {
+  let d = yaw - obj.rotation.y;
+  while (d > PI) d -= PI * 2;
+  while (d < -PI) d += PI * 2;
+  obj.rotation.y += d * Math.min(1, k);
+}
+
+function signMat(text, bg, fg) {
+  return texMat(labelTex(text, bg, fg, 512, 112, 64, fg));
+}
+
+/* =====================================================================
+   CÔNG TRƯỜNG — PHỤ HỒ
+   ===================================================================== */
+export function buildConstructionWorld() {
+  reseed(11);
+  const root = new THREE.Group();
+  const stat = new THREE.Group();
+  const { interactive, hitboxes, register } = makeRegistry();
+
+  const wood = mat(0x9a6332);
+  const woodDark = mat(0x6f4523);
+  const steel = mat(0x9ca3af, { shiny: 60 });
+  const dark = mat(0x1f2328);
+
+  // Đất và nền bê tông
+  const dirt = noiseTex("#c8a679", ["#b08a5c", "#d9c096", "#a47c50", "#e3cfa6", "#8f6a43"], 24, 24, 1700, 3);
+  addTo(stat, G.plane(110, 110), texMat(dirt), { r: [-PI / 2, 0, 0], recv: true });
+  const concTex = noiseTex("#bfbab0", ["#a8a398", "#d2cdc3", "#9a958a"], 4, 4, 900, 2);
+  const conc = texMat(concTex);
+  addTo(stat, G.box(13, 0.16, 11), conc, { p: [0, 0.08, -1], recv: true });
+  // vạch sơn vàng mép sàn
+  const yellow = mat(0xfacc15);
+  addTo(stat, G.box(13, 0.02, 0.12), yellow, { p: [0, 0.17, 4.44] });
+
+  /* ---------- Khung nhà đang xây phía sau ---------- */
+  const colM = mat(0xb9b4aa);
+  const slabTex = noiseTex("#c4bfb4", ["#aaa59a", "#d6d1c7"], 6, 3, 700, 2);
+  const slabM = texMat(slabTex);
+  [-6, -2, 2, 6].forEach((x) =>
+    [-9.8, -12.8, -15.8].forEach((z) => {
+      addTo(stat, G.box(0.45, 9.8, 0.45), colM, { p: [x, 4.9, z], cast: true, recv: true });
+      [-0.12, 0.12].forEach((dx) => addTo(stat, G.cyl(0.025, 0.025, 1.1, 5), mat(0x8b4513), { p: [x + dx, 10.3, z + dx] }));
+    })
   );
-  dirt.rotation.x = -Math.PI / 2;
-  dirt.receiveShadow = true;
-  root.add(dirt);
+  [3.3, 6.6].forEach((y) => addTo(stat, G.box(12.9, 0.3, 6.6), slabM, { p: [0, y, -12.8], cast: true, recv: true }));
+  const bigBrick = texMat(brickTex(10, 2.6));
+  addTo(stat, G.box(12, 3.0, 0.26), bigBrick, { p: [0, 1.65, -15.8], cast: true });
+  addTo(stat, G.box(4, 3.0, 0.26), texMat(brickTex(3.4, 2.6)), { p: [-4, 4.95, -15.8], cast: true });
+  addTo(stat, G.box(0.26, 3.0, 6), texMat(brickTex(5, 2.6)), { p: [-6, 1.65, -12.8], cast: true });
 
-  const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(11.5, 0.16, 9.5),
-    new THREE.MeshStandardMaterial({ color: 0xbcb8ae, roughness: 0.9 })
-  );
-  slab.position.set(0, 0.08, -0.8);
-  slab.receiveShadow = true;
-  root.add(slab);
-
-  // Background silhouette crane
-  const crane = new THREE.Group();
-  crane.position.set(-9, 0, -14);
-  const craneMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.6 });
-  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.7, 13, 0.7), craneMat);
-  mast.position.y = 6.5;
-  crane.add(mast);
-  const jibGroup = new THREE.Group();
-  jibGroup.position.y = 12.6;
-  const jib = new THREE.Mesh(new THREE.BoxGeometry(11, 0.45, 0.45), craneMat);
-  jib.position.x = 3.2;
-  jibGroup.add(jib);
-  crane.add(jibGroup);
-  root.add(crane);
-  animated.craneJib = jibGroup;
-
-  // Clouds
-  const clouds = [
-    makeCloud(THREE, -7, 10, -16, 1.2),
-    makeCloud(THREE, 6, 11.5, -18, 1.4),
-    makeCloud(THREE, 12, 9.5, -12, 0.95)
-  ];
-  clouds.forEach((c) => root.add(c));
-  animated.clouds = clouds;
-
-  // Safety cones
-  const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
-  const coneStripe = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
-  [[-4.8, 3.2], [4.8, 3.2], [5.1, -3.5]].forEach(([cx, cz]) => {
-    const cg = new THREE.Group();
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 12), coneMat);
-    cone.position.y = 0.34;
-    cone.castShadow = true;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.14, 12), coneStripe);
-    band.position.y = 0.42;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), coneMat);
-    base.position.y = 0.03;
-    cg.add(cone, band, base);
-    cg.position.set(cx, 0.16, cz);
-    root.add(cg);
-  });
-
-  // 1. BOSS (Ông chủ thầu)
-  const boss = makeCharacter(THREE, {
-    skin: 0xf6cfb2,
-    shirt: 0xe2e8f0,
-    vest: 0xf97316,
-    pants: 0x334155,
-    helmetColor: 0xf8fafc
-  });
-  boss.position.set(-0.3, 0.16, -2.5);
-  // Clipboard in boss's left hand
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.42, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 })
-  );
-  board.position.set(0, -0.52, 0.14);
-  board.rotation.x = -0.6;
-  boss.userData.rig.leftArmPivot.add(board);
-  root.add(boss);
-  animated.boss = boss;
-  register("boss", boss, [-0.3, 1.35, -2.5], [0.5, 2.35, 2.6], [1.2, 2.2, 1.1], [0, 1.1, 0]);
-
-  // Player Helper avatar (visible in corner / over-shoulder reference)
-  const helper = makeCharacter(THREE, {
-    skin: 0xe6b48a,
-    shirt: 0x1d4ed8,
-    pants: 0x3f3f46,
-    helmetColor: 0xfacc15
-  });
-  helper.position.set(-2.3, 0.16, 2.4);
-  helper.rotation.y = 2.6;
-  root.add(helper);
-  animated.player = helper;
-
-  // 2. WORKBENCH + HAMMER (Cái búa nổi bật!)
-  const bench = new THREE.Group();
-  bench.position.set(2.3, 0.16, -1.2);
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6332, roughness: 0.85 });
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.95), woodMat);
-  top.position.y = 0.84;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  bench.add(top);
-  [[-0.82, -0.36], [0.82, -0.36], [-0.82, 0.36], [0.82, 0.36]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.82, 0.11), woodMat);
-    leg.position.set(lx, 0.41, lz);
-    leg.castShadow = true;
-    bench.add(leg);
-  });
-  root.add(bench);
-
-  const hammerGroup = new THREE.Group();
-  hammerGroup.position.set(1.85, 1.12, -1.05);
-  hammerGroup.scale.setScalar(1.35);
-  const handle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.055, 0.065, 0.78, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
-  );
-  handle.rotation.z = Math.PI / 2 - 0.18;
-  handle.castShadow = true;
-  const headMetal = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.46, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.22 })
-  );
-  headMetal.position.set(0.34, 0.08, 0);
-  headMetal.rotation.z = -0.18;
-  headMetal.castShadow = true;
-  const claw = new THREE.Mesh(
-    new THREE.ConeGeometry(0.09, 0.2, 4),
-    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 })
-  );
-  claw.position.set(0.37, -0.18, 0);
-  claw.rotation.z = Math.PI - 0.3;
-  hammerGroup.add(handle, headMetal, claw);
-  root.add(hammerGroup);
-  animated.hammer = hammerGroup;
-  register("hammer", hammerGroup, [1.95, 1.1, -1.1], [0.4, 2.35, 2.3], [1.2, 0.9, 1.0], [0.1, 0.05, 0]);
-
-  // 3. DRILL (Máy khoan vàng trên bàn)
-  const drillGroup = new THREE.Group();
-  drillGroup.position.set(2.85, 1.1, -1.25);
-  const drillBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.22, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, metalness: 0.15 })
-  );
-  drillBody.castShadow = true;
-  const drillGrip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.13, 0.26, 0.13),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
-  );
-  drillGrip.position.set(-0.08, -0.18, 0);
-  drillGrip.rotation.z = 0.18;
-  const drillBit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8),
-    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2 })
-  );
-  drillBit.rotation.z = Math.PI / 2;
-  drillBit.position.set(0.38, 0.02, 0);
-  drillGroup.add(drillBody, drillGrip, drillBit);
-  root.add(drillGroup);
-  register("drill", drillGroup, [2.85, 1.15, -1.25], [1.6, 2.0, 1.5], [1.0, 0.8, 0.8], [0.1, 0, 0]);
-
-  // 4. BRICK WALL WITH CRACK (Bức tường gạch bị nứt)
-  const wallGroup = new THREE.Group();
-  wallGroup.position.set(0.4, 0.16, -4.6);
-  const brickMat = new THREE.MeshStandardMaterial({ color: 0xb4532a, roughness: 0.9 });
-  const wallBase = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.6, 0.42), brickMat);
-  wallBase.position.y = 1.3;
-  wallBase.castShadow = true;
-  wallBase.receiveShadow = true;
-  wallGroup.add(wallBase);
-
-  // Mortar lines for brick look
-  const mortarMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.95 });
-  for (let row = 0; row < 5; row++) {
-    const line = new THREE.Mesh(new THREE.BoxGeometry(5.64, 0.04, 0.44), mortarMat);
-    line.position.y = 0.42 + row * 0.48;
-    wallGroup.add(line);
+  // Giàn giáo + lưới xanh + băng rôn
+  const tube = mat(0xa3aab3, { shiny: 50 });
+  for (let i = 0; i <= 8; i++) {
+    const x = -6.5 + i * 1.625;
+    [-8.9, -8.0].forEach((z) => addTo(stat, G.cyl(0.04, 0.04, 9.4, 6), tube, { p: [x, 4.7, z], cast: true }));
   }
-  // Jagged dark crack on the wall
-  const crackMat = new THREE.MeshBasicMaterial({ color: 0x1a1612 });
-  const crackGroup = new THREE.Group();
-  const segs = [
-    [0.5, 2.3, 0.22, 0.08, 0.55, 0.35],
-    [0.36, 1.85, 0.22, 0.09, 0.52, -0.4],
-    [0.54, 1.4, 0.22, 0.08, 0.55, 0.32],
-    [0.42, 0.95, 0.22, 0.07, 0.46, -0.25]
-  ];
-  segs.forEach(([sx, sy, sz, sw, sh, rot]) => {
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, 0.06), crackMat);
-    seg.position.set(sx, sy, sz);
-    seg.rotation.z = rot;
-    crackGroup.add(seg);
+  [1.6, 3.3, 5.0, 6.6, 8.3].forEach((y) => {
+    [-8.9, -8.0].forEach((z) => addTo(stat, G.cyl(0.035, 0.035, 13, 6), tube, { p: [0, y, z], r: [0, 0, PI / 2] }));
   });
-  wallGroup.add(crackGroup);
-  root.add(wallGroup);
-  register("wall", wallGroup, [0.85, 1.65, -4.4], [0.9, 2.0, -0.6], [2.4, 2.4, 1.0], [0.45, 1.4, 0.1]);
+  [3.3, 6.6].forEach((y) => addTo(stat, G.box(13, 0.06, 0.95), wood, { p: [0, y + 0.06, -8.45], cast: true }));
+  for (let i = 0; i < 4; i++) {
+    addTo(stat, G.cyl(0.03, 0.03, 3.6, 5), tube, { p: [-5.7 + i * 3.25, 2.45, -7.98], r: [0, 0, 0.95] });
+  }
+  addTo(stat, G.plane(13.2, 5.6), mat(0x15803d, { opacity: 0.5, side: THREE.DoubleSide }), { p: [0, 6.0, -7.9] });
+  const banner = texMat(labelTex("AN TOÀN LÀ BẠN — TAI NẠN LÀ THÙ", "#b91c1c", "#fde047", 1024, 112, 60, false));
+  addTo(stat, G.plane(8.4, 0.95), banner, { p: [0, 4.75, -7.82] });
 
-  // 5. LADDER leaning on brick wall (Cái thang)
-  const ladderGroup = new THREE.Group();
-  ladderGroup.position.set(-2.3, 0.16, -3.75);
-  ladderGroup.rotation.x = -0.24;
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.35 });
-  [-0.28, 0.28].forEach((rx) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 3.1, 0.07), railMat);
-    rail.position.set(rx, 1.55, 0);
-    rail.castShadow = true;
-    ladderGroup.add(rail);
+  /* ---------- Cẩu tháp ---------- */
+  const latC = latticeTex();
+  const mastM = texMat(toTex(latC, 1, 22), { alphaTest: 0.5 });
+  addTo(stat, G.box(1.1, 22, 1.1), mastM, { p: [-13, 11, -19] });
+  addTo(stat, G.box(3, 0.6, 3), colM, { p: [-13, 0.3, -19] });
+  const jib = new THREE.Group();
+  jib.position.set(-13, 22.2, -19);
+  root.add(jib);
+  addTo(jib, G.box(24, 1, 1), texMat(toTex(latC, 24, 1), { alphaTest: 0.5 }), { p: [7, 0, 0] });
+  addTo(jib, G.box(8, 0.9, 0.9), texMat(toTex(latC, 8, 1), { alphaTest: 0.5 }), { p: [-5, 0, 0] });
+  addTo(jib, G.box(2.2, 1.6, 1.3), colM, { p: [-7.6, -0.7, 0] });
+  addTo(jib, G.box(1.5, 1.3, 1.4), mat(0xfacc15), { p: [0.4, -1.3, 1.1] });
+  addTo(jib, G.box(1.3, 0.7, 0.05), mat(0x7dd3fc, { shiny: 80 }), { p: [0.4, -1.2, 1.82] });
+  addTo(jib, G.box(0.8, 3.2, 0.8), texMat(toTex(latC, 1, 3), { alphaTest: 0.5 }), { p: [0, 2.1, 0] });
+  const ties = makeWires([[[0, 3.6, 0], [18, 0.4, 0], 0.05], [[0, 3.6, 0], [-8.5, 0.4, 0], 0.05]], 0x374151);
+  jib.add(ties);
+  addTo(jib, G.box(0.9, 0.4, 1.1), dark, { p: [13, -0.6, 0] });
+  addTo(jib, G.cyl(0.03, 0.03, 13.4, 4), dark, { p: [13, -7.4, 0] });
+  const hook = new THREE.Group();
+  hook.position.set(13, -14.1, 0);
+  jib.add(hook);
+  addTo(hook, G.box(0.5, 0.5, 0.35), mat(0xfacc15), {});
+  [-0.5, 0.5].forEach((x) => addTo(hook, G.cyl(0.015, 0.015, 1.5, 3), dark, { p: [x * 0.8, -0.8, 0], r: [0, 0, x * 0.6] }));
+  addTo(hook, G.box(1.4, 0.12, 1.1), wood, { p: [0, -1.55, 0] });
+  addTo(hook, G.box(1.25, 0.7, 1.0), texMat(brickTex(2, 1.4)), { p: [0, -1.15, 0], cast: true });
+
+  /* ---------- Hàng rào tôn, nhà chỉ huy, thành phố xa ---------- */
+  const fenceTex = corrugatedTex("#2563eb", 26);
+  const fenceM = texMat(fenceTex);
+  addTo(stat, G.box(52, 2.4, 0.06), fenceM, { p: [0, 1.2, -24] });
+  const fenceSide = texMat(corrugatedTex("#2563eb", 19));
+  addTo(stat, G.box(0.06, 2.4, 38), fenceSide, { p: [-24, 1.2, -5] });
+  addTo(stat, G.box(0.06, 2.4, 38), fenceSide, { p: [24, 1.2, -5] });
+  for (let x = -24; x <= 24; x += 4) addTo(stat, G.box(0.12, 2.6, 0.12), dark, { p: [x, 1.3, -23.95] });
+
+  const office = new THREE.Group();
+  office.position.set(10.5, 0.16, -9.5);
+  office.rotation.y = -0.5;
+  stat.add(office);
+  addTo(office, G.box(6, 2.6, 2.4), texMat(corrugatedTex("#0ea5e9", 12)), { p: [0, 1.3, 0], cast: true, recv: true });
+  addTo(office, G.box(0.9, 2.0, 0.05), mat(0xf8fafc), { p: [-1.8, 1.0, 1.23] });
+  addTo(office, G.box(1.3, 0.8, 0.05), mat(0x1e3a5f, { shiny: 80 }), { p: [0.2, 1.5, 1.23] });
+  addTo(office, G.box(1.3, 0.8, 0.05), mat(0x1e3a5f, { shiny: 80 }), { p: [1.9, 1.5, 1.23] });
+  addTo(office, G.box(3.4, 0.45, 0.05), texMat(labelTex("BAN CHỈ HUY", "#fffdf8", "#1d4ed8", 512, 72, 50, false)), { p: [1.0, 2.25, 1.24] });
+  addTo(office, G.box(0.7, 0.5, 0.35), mat(0xe5e7eb), { p: [2.6, 0.6, 1.4] });
+  addTo(office, G.box(1.2, 0.2, 0.7), colM, { p: [-1.8, 0.1, 1.6] });
+
+  for (let i = 0; i < 22; i++) {
+    const w = 4 + rnd() * 6;
+    const h = 7 + rnd() * 22;
+    const x = -70 + i * 6.5 + rnd() * 3;
+    const z = -48 - rnd() * 20;
+    addTo(stat, G.box(w, h, w), mat(pick([0xcbd5e1, 0xb8c4d6, 0xd6d3d1, 0xc7d2fe, 0xe2e8f0])), { p: [x, h / 2, z] });
+  }
+  [[-30, -30], [-34, -10], [30, -28], [34, -6], [-30, 10], [30, 12], [-18, -30], [16, -30]].forEach(([x, z]) => {
+    const tr = makeTree(1.4 + rnd() * 0.5);
+    tr.position.set(x, 0, z);
+    stat.add(tr);
   });
+
+  /* ---------- Đồ lặt vặt: sắt, ván, thùng, cọc tiêu, xe rùa ---------- */
+  const rust = mat(0x7c3f1d);
+  for (let i = 0; i < 18; i++) {
+    const layer = Math.floor(i / 6);
+    addTo(stat, G.cyl(0.035, 0.035, 4.2, 5), rust, { p: [7.4 + (rnd() - 0.5) * 0.2, 0.3 + layer * 0.075, -5.9 + (i % 6) * 0.1 + layer * 0.03], r: [0, rnd() * 0.04, PI / 2] });
+  }
+  [-1.3, 0, 1.3].forEach((dx) => addTo(stat, G.box(0.15, 0.12, 0.9), woodDark, { p: [7.4 + dx, 0.22, -5.6] }));
   for (let i = 0; i < 7; i++) {
-    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.05), railMat);
-    rung.position.set(0, 0.35 + i * 0.4, 0);
-    ladderGroup.add(rung);
+    addTo(stat, G.box(3.2, 0.08, 0.3), i % 2 ? wood : woodDark, { p: [7.2, 0.2 + Math.floor(i / 3) * 0.085, -2.2 + (i % 3) * 0.32], r: [0, (rnd() - 0.5) * 0.05, 0], cast: true });
   }
-  root.add(ladderGroup);
-  register("ladder", ladderGroup, [-2.3, 1.5, -3.8], [-1.8, 2.1, -0.4], [1.1, 2.9, 0.9], [0, 1.5, 0]);
+  [[-8, -7], [-8.7, -7.4], [-8.3, -6.3]].forEach(([x, z]) => {
+    addTo(stat, G.cyl(0.32, 0.32, 0.95, 12), mat(0x1d4ed8, { shiny: 30 }), { p: [x, 0.64, z], cast: true });
+    addTo(stat, G.torus(0.32, 0.025, 4, 16), mat(0x1e3a8a), { p: [x, 0.9, z], r: [PI / 2, 0, 0] });
+  });
+  [[-4.9, 3.4], [4.9, 3.6], [5.4, -3.2], [-6.3, -1.6], [6.3, 4.4]].forEach(([x, z]) => {
+    const c = makeCone();
+    c.position.set(x, 0.16, z);
+    stat.add(c);
+  });
+  // xe rùa
+  const barrow = new THREE.Group();
+  barrow.position.set(-5.9, 0.16, 2.9);
+  barrow.rotation.y = 0.7;
+  stat.add(barrow);
+  addTo(barrow, G.cyl(0.55, 0.35, 0.32, 4), mat(0x15803d, { flat: true }), { p: [0, 0.55, 0], r: [0, PI / 4, 0], s: [1, 1, 1.3], cast: true });
+  addTo(barrow, G.box(0.66, 0.06, 0.8), mat(0xe7c675), { p: [0, 0.69, 0] });
+  addTo(barrow, G.torus(0.17, 0.06, 6, 12), dark, { p: [0, 0.22, 0.6], r: [0, PI / 2, 0] });
+  [-0.22, 0.22].forEach((x) => {
+    addTo(barrow, G.cyl(0.025, 0.025, 1.5, 5), steel, { p: [x, 0.5, -0.3], r: [PI / 2 - 0.25, 0, 0] });
+    addTo(barrow, G.cyl(0.02, 0.02, 0.4, 4), steel, { p: [x, 0.2, -0.25] });
+  });
+  // thùng vữa
+  addTo(stat, G.box(0.9, 0.32, 0.6), mat(0x374151), { p: [-0.9, 0.32, -4.25], cast: true });
+  addTo(stat, G.box(0.8, 0.02, 0.5), mat(0x9ca3af), { p: [-0.9, 0.47, -4.25] });
 
-  // 6. CEMENT SACKS (Bao xi măng)
-  const cementGroup = new THREE.Group();
-  cementGroup.position.set(-3.3, 0.16, -0.8);
-  const bagTex = new THREE.CanvasTexture(makeLabelTexture("CEMENT", "#9ca3af", "#111827", 256, 96, 44));
-  const bagMat = new THREE.MeshStandardMaterial({ map: bagTex, roughness: 0.92 });
-  const bagPlain = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.92 });
-  const bagMats = [bagPlain, bagPlain, bagMat, bagPlain, bagMat, bagPlain];
-  [
-    [0, 0.16, 0, 0.04],
-    [0.05, 0.46, -0.04, -0.08],
-    [-0.04, 0.76, 0.02, 0.12]
-  ].forEach(([bx, by, bz, rot]) => {
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 0.68), bagMats);
-    bag.position.set(bx, by, bz);
-    bag.rotation.y = rot;
+  // Bàn gỗ (búa + khoan đặt lên)
+  const bench = new THREE.Group();
+  bench.position.set(2.4, 0.16, -1.2);
+  stat.add(bench);
+  addTo(bench, G.box(1.9, 0.1, 0.95), wood, { p: [0, 0.84, 0], cast: true, recv: true });
+  addTo(bench, G.box(1.7, 0.06, 0.8), woodDark, { p: [0, 0.3, 0] });
+  [[-0.82, -0.36], [0.82, -0.36], [-0.82, 0.36], [0.82, 0.36]].forEach(([x, z]) => addTo(bench, G.box(0.1, 0.8, 0.1), woodDark, { p: [x, 0.4, z], cast: true }));
+  addTo(bench, G.box(0.22, 0.1, 0.14), mat(0xdc2626), { p: [0.1, 0.94, 0.25] });
+  addTo(bench, G.box(0.5, 0.18, 0.3), mat(0x2563eb), { p: [-0.2, 0.42, 0] });
+
+  // Mây
+  const clouds = [makeCloud(-14, 15, -30, 2), makeCloud(8, 17, -34, 2.4), makeCloud(22, 14, -24, 1.7), makeCloud(-28, 18, -12, 2)];
+  clouds.forEach((c) => root.add(c));
+
+  /* ---------- VẬT CHẠM ĐƯỢC ---------- */
+  // Tường gạch nứt
+  const wall = new THREE.Group();
+  wall.position.set(0.5, 0.16, -5.2);
+  root.add(wall);
+  addTo(wall, G.box(5.6, 2.6, 0.42), texMat(brickTex(4.5, 2.6)), { p: [0, 1.3, 0], cast: true, recv: true });
+  const topBrick = texMat(brickTex(1.6, 0.6));
+  addTo(wall, G.box(2.0, 0.6, 0.42), topBrick, { p: [-1.8, 2.9, 0], cast: true });
+  addTo(wall, G.box(1.2, 0.3, 0.42), topBrick, { p: [-0.2, 2.75, 0], cast: true });
+  const crackM = mat(0x16120f);
+  [[0.5, 2.3, 0.09, 0.55, 0.35], [0.36, 1.85, 0.1, 0.52, -0.4], [0.54, 1.4, 0.09, 0.55, 0.32], [0.42, 0.95, 0.08, 0.46, -0.25], [0.62, 2.05, 0.05, 0.3, 1.1]].forEach(([x, y, w, h, r]) => {
+    addTo(wall, G.box(w, h, 0.05), crackM, { p: [x, y, 0.2], r: [0, 0, r] });
+  });
+  register("wall", wall, { focus: [0.45, 1.5, 0.2], hit: [3, 2.8, 1], hitAt: [0.4, 1.4, 0.2], stand: [1.0, -3.6], viewR: 4.6 });
+
+  // Thang
+  const ladder = new THREE.Group();
+  ladder.position.set(-2.0, 0.16, -4.75);
+  ladder.rotation.x = -0.24;
+  root.add(ladder);
+  const alu = mat(0xc0c7cf, { shiny: 70 });
+  [-0.28, 0.28].forEach((x) => addTo(ladder, G.box(0.07, 3.1, 0.07), alu, { p: [x, 1.55, 0], cast: true }));
+  for (let i = 0; i < 7; i++) addTo(ladder, G.box(0.56, 0.05, 0.05), alu, { p: [0, 0.35 + i * 0.4, 0] });
+  register("ladder", ladder, { focus: [0, 1.6, 0], hit: [1.1, 3, 0.9], hitAt: [0, 1.5, 0], stand: [-2.1, -3.2] });
+
+  // Gạch trên pallet
+  const bricks = new THREE.Group();
+  bricks.position.set(-5.6, 0.16, -3.4);
+  root.add(bricks);
+  addTo(bricks, G.box(1.3, 0.14, 1.1), wood, { p: [0, 0.07, 0], cast: true });
+  addTo(bricks, G.box(1.2, 0.8, 1.0), texMat(brickTex(2, 1.6)), { p: [0, 0.54, 0], cast: true });
+  addTo(bricks, G.box(0.6, 0.4, 0.5), texMat(brickTex(1, 0.8)), { p: [1.1, 0.2, 0.4], r: [0, 0.4, 0], cast: true });
+  register("bricks", bricks, { focus: [0, 0.8, 0], hit: [1.8, 1.4, 1.5], hitAt: [0.2, 0.6, 0], stand: [-4.3, -2.3] });
+
+  // Búa trên bàn
+  const hammer = new THREE.Group();
+  hammer.position.set(1.95, 1.07, -1.05);
+  hammer.rotation.y = 0.3;
+  hammer.scale.setScalar(1.5);
+  root.add(hammer);
+  addTo(hammer, G.cyl(0.028, 0.034, 0.5, 8), mat(0xd97706), { p: [0, 0.035, 0], r: [0, 0, PI / 2], cast: true });
+  addTo(hammer, G.box(0.07, 0.07, 0.24), mat(0x64748b, { shiny: 90 }), { p: [0.25, 0.035, 0.02], cast: true });
+  addTo(hammer, G.cone(0.035, 0.1, 4), mat(0x64748b, { shiny: 90 }), { p: [0.25, 0.035, -0.15], r: [-PI / 2, 0, 0] });
+  register("hammer", hammer, { focus: [0.1, 0.05, 0], hit: [0.8, 0.5, 0.7], hitAt: [0.1, 0.1, 0], stand: [1.9, 0.1], viewR: 2.8 });
+
+  // Máy khoan
+  const drill = new THREE.Group();
+  drill.position.set(2.85, 1.05, -1.35);
+  drill.rotation.y = -0.6;
+  drill.scale.setScalar(1.4);
+  root.add(drill);
+  const drillY = mat(0xfacc15, { shiny: 40 });
+  addTo(drill, G.box(0.14, 0.07, 0.12), dark, { p: [0, 0.035, 0], cast: true });
+  addTo(drill, G.box(0.07, 0.2, 0.08), dark, { p: [0, 0.17, 0] });
+  addTo(drill, G.box(0.28, 0.1, 0.1), drillY, { p: [0.06, 0.31, 0], cast: true });
+  addTo(drill, G.cyl(0.03, 0.04, 0.06, 8), dark, { p: [0.23, 0.31, 0], r: [0, 0, PI / 2] });
+  addTo(drill, G.cyl(0.008, 0.008, 0.16, 5), mat(0xd1d5db, { shiny: 100 }), { p: [0.33, 0.31, 0], r: [0, 0, PI / 2] });
+  register("drill", drill, { focus: [0.05, 0.2, 0], hit: [0.7, 0.7, 0.6], hitAt: [0.05, 0.2, 0], stand: [3.0, 0.1], viewR: 2.8 });
+
+  // Bao xi măng
+  const cement = new THREE.Group();
+  cement.position.set(-3.4, 0.16, -0.8);
+  root.add(cement);
+  const bagLabel = texMat(labelTex("CEMENT\n50 kg", "#a3a9b2", "#1f2937", 256, 160, 46, false));
+  const bagPlain = mat(0xa3a9b2);
+  const bagMats = [bagPlain, bagPlain, bagLabel, bagPlain, bagLabel, bagPlain];
+  [[0, 0.15, 0, 0.04], [0.05, 0.44, -0.04, -0.08], [-0.04, 0.73, 0.02, 0.12]].forEach(([x, y, z, r]) => {
+    const bag = new THREE.Mesh(G.box(1.0, 0.28, 0.66), bagMats);
+    bag.position.set(x, y, z);
+    bag.rotation.y = r;
     bag.castShadow = true;
     bag.receiveShadow = true;
-    cementGroup.add(bag);
+    cement.add(bag);
   });
-  root.add(cementGroup);
-  register("cement", cementGroup, [-3.3, 0.65, -0.8], [-1.2, 1.85, 2.0], [1.5, 1.2, 1.2], [0, 0.55, 0]);
+  const lean = new THREE.Mesh(G.box(1.0, 0.28, 0.66), bagMats);
+  lean.position.set(0.75, 0.38, 0.45);
+  lean.rotation.set(0, 1.2, 1.1);
+  lean.castShadow = true;
+  cement.add(lean);
+  register("cement", cement, { focus: [0, 0.6, 0], hit: [1.8, 1.3, 1.5], hitAt: [0.2, 0.55, 0.1], stand: [-2.0, 0.2] });
 
-  // 7. SAND MOUND + SHOVEL (Cát và Xẻng)
-  const sandGroup = new THREE.Group();
-  sandGroup.position.set(-3.6, 0.16, 1.6);
-  const mound = new THREE.Mesh(
-    new THREE.ConeGeometry(1.15, 0.85, 10),
-    new THREE.MeshStandardMaterial({ color: 0xe7c675, roughness: 0.96 })
-  );
-  mound.position.y = 0.42;
-  mound.castShadow = true;
-  sandGroup.add(mound);
-  const shovelPole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 1.45, 8),
-    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 })
-  );
-  shovelPole.position.set(0.2, 1.0, 0.1);
-  shovelPole.rotation.z = -0.35;
-  const shovelBlade = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.36, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.35 })
-  );
-  shovelBlade.position.set(-0.04, 0.36, 0.1);
-  shovelBlade.rotation.z = -0.35;
-  sandGroup.add(shovelPole, shovelBlade);
-  root.add(sandGroup);
-  register("shovel", sandGroup, [-3.5, 0.8, 1.6], [-1.2, 2.0, 4.1], [2.0, 1.8, 2.0], [0, 0.8, 0]);
+  // Cát + xẻng
+  const sand = new THREE.Group();
+  sand.position.set(-3.9, 0.16, 1.9);
+  root.add(sand);
+  addTo(sand, G.cone(1.2, 0.9, 9), mat(0xe2c27a, { flat: true }), { p: [0, 0.45, 0], s: [1, 1, 0.85], cast: true, recv: true });
+  addTo(sand, G.cone(0.6, 0.5, 7), mat(0xd9b66c, { flat: true }), { p: [0.9, 0.25, 0.4] });
+  addTo(sand, G.cyl(0.03, 0.03, 1.4, 6), mat(0x92400e), { p: [0.25, 1.05, 0.1], r: [0, 0, -0.35], cast: true });
+  addTo(sand, G.box(0.3, 0.34, 0.04), mat(0x64748b, { shiny: 70 }), { p: [0.0, 0.42, 0.1], r: [0, 0, -0.35] });
+  addTo(sand, G.box(0.22, 0.05, 0.06), mat(0x1f2937), { p: [0.49, 1.68, 0.1], r: [0, 0, -0.35] });
+  register("shovel", sand, { focus: [0, 0.7, 0], hit: [2.4, 1.8, 2], hitAt: [0, 0.7, 0], stand: [-2.5, 2.6] });
 
-  // 8. HELMET ON CRATE (Mũ bảo hộ vàng)
-  const helmetGroup = new THREE.Group();
-  helmetGroup.position.set(3.4, 0.16, 1.2);
-  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.72, 0.86), woodMat);
-  crate.position.y = 0.36;
-  crate.castShadow = true;
-  crate.receiveShadow = true;
-  helmetGroup.add(crate);
-  const helmet = makeHelmetMesh(THREE, 0xfacc15);
-  helmet.position.set(0, 0.74, 0);
-  helmet.scale.setScalar(1.18);
-  helmetGroup.add(helmet);
-  root.add(helmetGroup);
-  animated.helmet = helmet;
-  register("helmet", helmetGroup, [3.4, 1.0, 1.2], [1.4, 1.9, 3.6], [1.2, 1.4, 1.2], [0, 0.7, 0]);
+  // Mũ bảo hộ trên thùng gỗ
+  const helmetBox = new THREE.Group();
+  helmetBox.position.set(3.6, 0.16, 1.4);
+  root.add(helmetBox);
+  addTo(helmetBox, G.box(0.82, 0.7, 0.82), wood, { p: [0, 0.35, 0], cast: true, recv: true });
+  [-0.3, 0, 0.3].forEach((y) => addTo(helmetBox, G.box(0.84, 0.06, 0.84), woodDark, { p: [0, 0.35 + y, 0] }));
+  const crateHelmet = makeHardHat(0xfacc15);
+  crateHelmet.position.set(0, 0.72, 0);
+  crateHelmet.scale.setScalar(1.25);
+  helmetBox.add(crateHelmet);
+  addTo(helmetBox, G.box(0.22, 0.05, 0.16), mat(0xf97316), { p: [-0.22, 0.72, 0.22], r: [0, 0.5, 0] });
+  register("helmet", helmetBox, { focus: [0, 0.9, 0], hit: [1.2, 1.5, 1.2], hitAt: [0, 0.7, 0], stand: [3.3, 2.8], viewR: 3.2 });
 
-  // 9. WET FLOOR PUDDLE + CAUTION SIGN (Sàn ướt!)
-  const wetGroup = new THREE.Group();
-  wetGroup.position.set(0.3, 0.17, 1.2);
-  const puddle = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.15, 1.2, 0.03, 20),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.82 })
-  );
-  puddle.scale.set(1.2, 1, 0.85);
-  wetGroup.add(puddle);
-  // Yellow A-frame caution sign
-  const signTex = new THREE.CanvasTexture(makeLabelTexture("WET!", "#facc15", "#1a1612", 192, 192, 54));
-  const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 });
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.78, 0.08), signMat);
-  sign.position.set(0.9, 0.39, -0.35);
-  sign.rotation.y = -0.35;
-  sign.castShadow = true;
-  wetGroup.add(sign);
-  root.add(wetGroup);
-  register("wet", wetGroup, [0.45, 0.4, 1.1], [0.4, 2.0, 4.0], [2.4, 1.0, 1.8], [0.2, 0.4, 0]);
+  // Vũng nước + biển báo chữ A
+  const wet = new THREE.Group();
+  wet.position.set(0.3, 0.17, 1.3);
+  root.add(wet);
+  const waterM = mat(0x5bb8f0, { shiny: 120, opacity: 0.78 });
+  addTo(wet, G.cyl(1, 1, 0.02, 24), waterM, { s: [1.25, 1, 0.8] });
+  addTo(wet, G.cyl(0.5, 0.5, 0.02, 16), waterM, { p: [-1.2, 0, 0.5] });
+  const aSign = new THREE.Group();
+  aSign.position.set(1.0, 0, -0.4);
+  aSign.rotation.y = -0.4;
+  wet.add(aSign);
+  const wetM = texMat(labelTex("WET\nFLOOR", "#facc15", "#1a1612", 192, 256, 54));
+  [-1, 1].forEach((s) => addTo(aSign, G.box(0.5, 0.74, 0.03), wetM, { p: [0, 0.36, 0.13 * s], r: [0.2 * s, s > 0 ? 0 : PI, 0], cast: true }));
+  register("wet", wet, { focus: [0.2, 0.3, 0], hit: [2.8, 0.9, 2], hitAt: [0, 0.4, 0], stand: [0.3, 2.9], viewR: 4 });
 
-  // 10. POWER BOX (Tủ điện)
-  const powerGroup = new THREE.Group();
-  powerGroup.position.set(4.1, 0.16, -3.5);
-  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.7, 0.16), railMat);
-  pole.position.y = 0.85;
-  const pTex = new THREE.CanvasTexture(makeLabelTexture("⚡ 220V", "#facc15", "#9f1239", 192, 192, 46));
-  const pBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.66, 0.82, 0.36),
-    new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.5 })
+  // Tủ điện + dây cáp chạy về phía vũng nước
+  const power = new THREE.Group();
+  power.position.set(4.6, 0.16, -3.6);
+  root.add(power);
+  addTo(power, G.box(0.14, 1.8, 0.14), steel, { p: [0, 0.9, -0.12], cast: true });
+  addTo(power, G.box(0.66, 0.82, 0.32), mat(0x6b7280), { p: [0, 1.4, 0.06], cast: true });
+  const pc = labelCanvas("220V", "#facc15", "#9f1239", 192, 192, 54, "#1a1612");
+  const px = pc.getContext("2d");
+  px.fillStyle = "#1a1612";
+  px.beginPath();
+  px.moveTo(104, 18);
+  px.lineTo(70, 92);
+  px.lineTo(98, 92);
+  px.lineTo(84, 150);
+  px.lineTo(128, 70);
+  px.lineTo(100, 70);
+  px.closePath();
+  px.globalAlpha = 0.25;
+  px.fill();
+  addTo(power, G.plane(0.56, 0.7), texMat(toTex(pc)), { p: [0, 1.4, 0.225] });
+  const cable = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3([V3([4.6, 1.0, -3.4]), V3([4.6, 0.2, -3.1]), V3([3.8, 0.19, -1.6]), V3([2.6, 0.19, -0.2]), V3([1.6, 0.19, 0.7])]),
+    30, 0.03, 5
   );
-  pBox.position.y = 1.4;
-  pBox.castShadow = true;
-  powerGroup.add(pole, pBox);
-  root.add(powerGroup);
-  register("power", powerGroup, [4.1, 1.45, -3.5], [2.2, 2.0, -0.8], [1.1, 2.0, 1.0], [0, 1.1, 0]);
+  stat.add(new THREE.Mesh(cable, dark));
+  register("power", power, { focus: [0, 1.4, 0], hit: [1.1, 2.0, 1.0], hitAt: [0, 1.1, 0], stand: [4.0, -2.2], viewR: 3.2 });
 
-  // 11. WATER BUCKET (Xô nước)
-  const waterGroup = new THREE.Group();
-  waterGroup.position.set(-1.3, 0.16, 0.7);
-  const bucket = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.25, 0.52, 14),
-    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45 })
-  );
-  bucket.position.y = 0.26;
-  bucket.castShadow = true;
-  const waterTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.28, 0.04, 14),
-    new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.15, metalness: 0.2 })
-  );
-  waterTop.position.y = 0.47;
-  waterGroup.add(bucket, waterTop);
-  root.add(waterGroup);
-  register("water", waterGroup, [-1.3, 0.45, 0.7], [-0.4, 1.65, 3.2], [0.9, 0.9, 0.9], [0, 0.4, 0]);
+  // Xô nước
+  const bucket = new THREE.Group();
+  bucket.position.set(-1.5, 0.16, 0.6);
+  root.add(bucket);
+  addTo(bucket, G.cyl(0.3, 0.24, 0.5, 14), mat(0x2563eb, { shiny: 40 }), { p: [0, 0.25, 0], cast: true });
+  addTo(bucket, G.cyl(0.27, 0.27, 0.02, 14), mat(0x7dd3fc, { shiny: 100 }), { p: [0, 0.45, 0] });
+  addTo(bucket, G.torus(0.3, 0.012, 4, 16, PI), steel, { p: [0, 0.5, 0], r: [0, 0, 0] });
+  register("water", bucket, { focus: [0, 0.4, 0], hit: [0.9, 0.9, 0.9], hitAt: [0, 0.4, 0], stand: [-1.4, 1.8], viewR: 2.8 });
+
+  // Máy trộn bê tông (quay)
+  const mixer = new THREE.Group();
+  mixer.position.set(6.4, 0.16, 2.0);
+  mixer.rotation.y = -0.6;
+  root.add(mixer);
+  const orange = mat(0xf97316, { shiny: 30 });
+  addTo(mixer, G.box(1.4, 0.14, 0.7), dark, { p: [0, 0.5, 0] });
+  [-0.55, 0.55].forEach((x) => addTo(mixer, G.torus(0.22, 0.07, 6, 12), dark, { p: [x, 0.25, 0.38], r: [0, 0, 0] }));
+  addTo(mixer, G.box(0.1, 1.0, 0.1), dark, { p: [-0.4, 1.0, 0] });
+  const drumPivot = new THREE.Group();
+  drumPivot.position.set(0.1, 1.25, 0);
+  drumPivot.rotation.z = -0.9;
+  mixer.add(drumPivot);
+  const drum = new THREE.Group();
+  drumPivot.add(drum);
+  addTo(drum, G.cyl(0.5, 0.5, 0.6, 12), orange, { cast: true });
+  addTo(drum, G.cyl(0.28, 0.5, 0.4, 12), orange, { p: [0, 0.5, 0], cast: true });
+  addTo(drum, G.cyl(0.5, 0.3, 0.3, 12), orange, { p: [0, -0.45, 0] });
+  addTo(drum, G.box(0.08, 0.6, 1.02), mat(0xc2410c), {});
+
+  /* ---------- NGƯỜI ---------- */
+  const boss = makePerson({ skin: 0xf0c4a0, shirt: 0xf8fafc, longSleeve: true, vest: 0xf97316, pants: 0x334155, hat: "hard", hatColor: 0xf8fafc, collar: 0xe2e8f0 });
+  boss.root.position.set(-0.4, 0.16, -2.6);
+  root.add(boss.root);
+  const clip = new THREE.Group();
+  clip.position.set(0, -0.02, 0.06);
+  clip.rotation.x = -1.1;
+  boss.arms[0].grip.add(clip);
+  addTo(clip, G.box(0.24, 0.32, 0.02), mat(0x92400e), {});
+  addTo(clip, G.box(0.2, 0.26, 0.01), mat(0xffffff), { p: [0, -0.01, 0.015] });
+  register("boss", boss.root, { focus: [0, 1.45, 0], hit: [1.0, 2.0, 0.9], hitAt: [0, 1.0, 0], stand: [-0.3, -1.25], viewR: 3.4 });
+
+  const coworker = makePerson({ skin: 0xd9a066, shirt: 0x0ea5e9, pants: 0x52525b, hat: "hard", hatColor: 0xf97316 });
+  coworker.root.position.set(2.9, 0.16, -4.35);
+  coworker.root.rotation.y = PI;
+  root.add(coworker.root);
+  const cwHammer = new THREE.Group();
+  cwHammer.rotation.x = PI / 2;
+  coworker.arms[1].grip.add(cwHammer);
+  addTo(cwHammer, G.cyl(0.022, 0.026, 0.38, 6), mat(0xd97706), { p: [0, 0.1, 0] });
+  addTo(cwHammer, G.box(0.16, 0.06, 0.06), mat(0x64748b), { p: [0, 0.3, 0] });
+  register("coworker", coworker.root, { focus: [0, 1.4, 0], hit: [1.0, 2.0, 0.9], hitAt: [0, 1.0, 0], stand: [2.4, -3.0], viewR: 3.4 });
+
+  const player = makePerson({ skin: 0xe6b48a, shirt: 0x1d4ed8, pants: 0x3f3f46, hair: 0x1a120c });
+  player.root.position.set(0.8, 0.16, 3.6);
+  player.root.rotation.y = PI;
+  root.add(player.root);
+  const playerHat = makeHardHat(0xfacc15);
+
+  // Góc nhìn mặc định theo chỗ đứng: camera sau lưng người chơi, lệch sang bên.
+  root.updateMatrixWorld(true);
+  const tmp = new THREE.Vector3();
+  Object.keys(interactive).forEach((id) => {
+    const e = interactive[id];
+    if (!e.stand) return;
+    e.group.getWorldPosition(tmp);
+    let dx = e.stand[0] - tmp.x;
+    let dz = e.stand[1] - tmp.z;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    const a = 0.42;
+    const R = e.viewR * 1.6;
+    const rx = dx * Math.cos(a) + dz * Math.sin(a);
+    const rz = -dx * Math.sin(a) + dz * Math.cos(a);
+    e.view.set(rx * R, 1.4 + R * 0.3, rz * R);
+    e.standPos = new THREE.Vector3(e.stand[0], 0.16, e.stand[1]);
+    e.lookAt = tmp.clone();
+  });
+
+  const baked = bake(stat);
+  root.add(baked);
+
+  const goal = player.root.position.clone();
+  let faceAt = null;
+  const helmetLook = interactive.helmet.lookAt;
+
+  function setStage(st) {
+    const on = !!(st && st.helmetOn);
+    setHat(player, on ? playerHat : null);
+    crateHelmet.visible = !on;
+  }
+
+  const startPos = player.root.position.clone();
+  function walkTo(id, instant) {
+    const e = interactive[id];
+    if (e && e.standPos) {
+      goal.copy(e.standPos);
+      faceAt = e.lookAt;
+    } else {
+      goal.copy(startPos);
+      faceAt = null;
+      if (instant) player.root.rotation.y = PI;
+    }
+    if (instant) player.root.position.copy(goal);
+  }
 
   return {
+    id: "phu-ho",
     root,
     interactive,
     hitboxes,
-    animated,
-    defaultCamera: { focus: [0.2, 1.1, -1.2], pos: [0.5, 3.4, 6.2] },
-    skyDay: 0xbae6fd,
-    skySunset: 0xfdba74,
-    update(t, state) {
-      if (animated.craneJib) animated.craneJib.rotation.y = Math.sin(t * 0.22) * 0.45;
-      if (animated.clouds) {
-        animated.clouds.forEach((c, i) => {
-          c.position.x += Math.sin(t * 0.12 + i) * 0.002;
-        });
+    speakers: { player, boss, coworker },
+    defaultView: { focus: [0.3, 1.0, -1.4], pos: [1.2, 6.4, 9.6] },
+    sky: { day: ["#4d9de0", "#dcefff"], sunset: ["#3f3d8f", "#ffb070"] },
+    fog: [28, 90],
+    setStage,
+    walkTo,
+    setSunset() {},
+    follow() {
+      return null;
+    },
+    update(t, dt, ctx) {
+      jib.rotation.y = Math.sin(t * 0.11) * 0.7 + 0.25;
+      hook.rotation.z = Math.sin(t * 0.9) * 0.05;
+      hook.rotation.x = Math.cos(t * 0.7) * 0.04;
+      drum.rotation.y += dt * 2.2;
+      clouds.forEach((c, i) => {
+        c.position.x += dt * (0.25 + i * 0.05);
+        if (c.position.x > 40) c.position.x = -40;
+      });
+      // Người chơi đi tới chỗ đứng
+      const p = player.root.position;
+      const dx = goal.x - p.x;
+      const dz = goal.z - p.z;
+      const d = Math.hypot(dx, dz);
+      let pm = "idle";
+      if (d > 0.05) {
+        const step = Math.min(d, dt * 2.6);
+        p.x += (dx / d) * step;
+        p.z += (dz / d) * step;
+        turnTo(player.root, Math.atan2(dx, dz), dt * 10);
+        pm = "walk";
+      } else if (faceAt) {
+        turnTo(player.root, Math.atan2(faceAt.x - p.x, faceAt.z - p.z), dt * 6);
       }
-      if (animated.boss) {
-        const rig = animated.boss.userData.rig;
-        rig.body.position.y = 0.74 + Math.sin(t * 2.4) * 0.02;
-        if (state.npcAction === "wave" || state.npcAction === "celebrate") {
-          rig.rightArmPivot.rotation.z = 2.4 + Math.sin(t * 8) * 0.35;
-          rig.headGroup.rotation.x = Math.sin(t * 6) * 0.14;
-        } else {
-          rig.rightArmPivot.rotation.z = 0.12 + Math.sin(t * 1.8) * 0.08;
-          rig.headGroup.rotation.x = Math.sin(t * 1.3) * 0.05;
-        }
+      if (pm !== "walk" && ctx.cheer) pm = "cheer";
+      pose(player, pm, t, dt, ctx.talker === "player");
+
+      // Ông chủ: nhìn về phía người chơi, vẫy / chỉ / nói
+      let bm = ctx.npc === "wave" || ctx.npc === "cheer" || ctx.npc === "point" ? ctx.npc : "idle";
+      if (ctx.npc === "point") {
+        const h = helmetLook;
+        turnTo(boss.root, Math.atan2(h.x - boss.root.position.x, h.z - boss.root.position.z), dt * 4);
+      } else {
+        turnTo(boss.root, Math.atan2(p.x - boss.root.position.x, p.z - boss.root.position.z), dt * 3);
       }
-      if (animated.hammer && state.activeObjectId === "hammer") {
-        animated.hammer.position.y = 1.1 + Math.sin(t * 4) * 0.06;
-      } else if (animated.hammer) {
-        animated.hammer.position.y = 1.07;
+      pose(boss, bm, t, dt, ctx.talker === "boss");
+
+      if (ctx.talker === "coworker" || ctx.activeId === "coworker") {
+        turnTo(coworker.root, Math.atan2(p.x - coworker.root.position.x, p.z - coworker.root.position.z), dt * 4);
+        pose(coworker, "idle", t, dt, ctx.talker === "coworker");
+      } else {
+        turnTo(coworker.root, PI, dt * 4);
+        pose(coworker, "hammer", t, dt, false);
       }
-      if (animated.helmet && state.activeObjectId === "helmet") {
-        animated.helmet.rotation.y = t * 1.2;
-      }
+
+      crateHelmet.rotation.y = ctx.activeId === "helmet" ? t * 1.4 : crateHelmet.rotation.y;
+      hammer.position.y = 1.07 + (ctx.activeId === "hammer" ? 0.05 + Math.sin(t * 4) * 0.03 : 0);
+      drill.position.y = 1.05 + (ctx.activeId === "drill" ? 0.05 + Math.sin(t * 4) * 0.03 : 0);
     }
   };
 }
 
-export function buildStreetWorld(THREE) {
+/* =====================================================================
+   PHỐ — XE ÔM
+   ===================================================================== */
+const WALLS = ["#f4d35e", "#f7a9a8", "#9ad1d4", "#c7e9b0", "#f1e3c8", "#bcd4f6", "#f6bd60", "#e7e5e4", "#d8b4fe"];
+const SHUTTERS = ["#2f6f4e", "#2c5aa0", "#8b3a3a", "#5b6470"];
+const AWNINGS = [["#dc2626", "#fef3c7"], ["#1d4ed8", "#e0f2fe"], ["#15803d", "#dcfce7"], ["#ea580c", "#ffedd5"]];
+const BIKE_COLORS = [0xb91c1c, 0x111827, 0x1d4ed8, 0xf8fafc, 0x6b7280, 0x7c3aed, 0xea580c, 0x0f766e];
+
+export function buildStreetWorld() {
+  reseed(23);
   const root = new THREE.Group();
-  const interactive = {};
-  const hitboxes = [];
-  const animated = {};
+  const stat = new THREE.Group();
+  const { interactive, hitboxes, register } = makeRegistry();
+  const dark = mat(0x1f2328);
+  const white = mat(0xf1f5f9);
+  const concrete = mat(0xb8b5ae);
 
-  function register(id, group, focusPos, camPos, hitSize, hitOffset) {
-    interactive[id] = { group, focusPos, camPos };
-    const hb = addHitbox(THREE, group, id, hitSize, hitOffset);
-    hitboxes.push(hb);
-  }
-
-  // Ground / Sidewalk + Asphalt road
-  const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(70, 70),
-    new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.95 })
-  );
-  grass.rotation.x = -Math.PI / 2;
-  grass.receiveShadow = true;
-  root.add(grass);
-
-  const road = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 0.08, 48),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 })
-  );
-  road.position.set(0, 0.04, -6);
-  road.receiveShadow = true;
-  root.add(road);
-
-  // Sidewalks on both sides
-  const walkMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 });
-  [-5.2, 5.2].forEach((sx) => {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 48), walkMat);
-    sw.position.set(sx, 0.08, -6);
-    sw.receiveShadow = true;
-    root.add(sw);
+  // Mặt đường + vỉa hè 4 góc
+  const asphalt = noiseTex("#4a5058", ["#3e434a", "#565c65", "#62686f", "#383c42"], 56, 56, 2600, 2);
+  addTo(stat, G.plane(170, 170), texMat(asphalt), { r: [-PI / 2, 0, 0], recv: true });
+  const tileBase = tileTex("#d8d2c8", "#b3ab9e");
+  [
+    [3.6, 34, -10.4, 24],
+    [-34, -3.6, -10.4, 24],
+    [-52, -3.6, -48, -17.6],
+    [3.6, 34, -48, -17.6]
+  ].forEach(([x0, x1, z0, z1]) => {
+    const t = tileBase.clone();
+    t.needsUpdate = true;
+    t.repeat.set((x1 - x0) / 1.4, (z1 - z0) / 1.4);
+    addTo(stat, G.box(x1 - x0, 0.16, z1 - z0), texMat(t), { p: [(x0 + x1) / 2, 0.08, (z0 + z1) / 2], recv: true });
+  });
+  // bó vỉa
+  const curb = mat(0x9ca3af);
+  [[3.68, 7, -10.4, 24], [-3.68, 7, -10.4, 24], [-3.68, 7, -48, -17.6], [3.68, 7, -48, -17.6]].forEach(([x, , z0, z1]) => {
+    addTo(stat, G.box(0.16, 0.18, z1 - z0), curb, { p: [x, 0.09, (z0 + z1) / 2] });
+  });
+  [[-10.48, 3.6, 34], [-10.48, -34, -3.6], [-17.52, -52, -3.6], [-17.52, 3.6, 34]].forEach(([z, x0, x1]) => {
+    addTo(stat, G.box(x1 - x0, 0.18, 0.16), curb, { p: [(x0 + x1) / 2, 0.09, z] });
   });
 
-  // Scrolling road dashes + roadside trees (animate when driving!)
-  const scrollers = [];
-  const dashMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-  for (let z = -26; z <= 12; z += 4) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 1.8), dashMat);
-    dash.position.set(0, 0.09, z);
-    root.add(dash);
-    scrollers.push(dash);
+  // Vạch sơn
+  for (let z = 22; z > -48; z -= 3.6) {
+    if (z < -6.5 && z > -21.5) continue;
+    addTo(stat, G.box(0.15, 0.02, 1.8), white, { p: [0, 0.012, z] });
   }
+  for (let x = -50; x < 34; x += 3.6) {
+    if (Math.abs(x) < 7.5) continue;
+    addTo(stat, G.box(1.8, 0.02, 0.15), white, { p: [x, 0.012, -14] });
+  }
+  for (let x = -3.1; x <= 3.2; x += 0.78) {
+    addTo(stat, G.box(0.45, 0.02, 1.8), white, { p: [x, 0.014, -9.3] });
+    addTo(stat, G.box(0.45, 0.02, 1.8), white, { p: [x, 0.014, -18.7] });
+  }
+  for (let z = -17.1; z <= -10.8; z += 0.78) {
+    addTo(stat, G.box(1.8, 0.02, 0.45), white, { p: [-4.7, 0.014, z] });
+    addTo(stat, G.box(1.8, 0.02, 0.45), white, { p: [4.7, 0.014, z] });
+  }
+  addTo(stat, G.box(3.3, 0.02, 0.3), white, { p: [1.8, 0.014, -7.95] });
 
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
-  [-6.2, 6.2].forEach((tx) => {
-    for (let z = -22; z <= 8; z += 10) {
-      if (tx > 0 && Math.abs(z + 2) < 4) continue; // leave space in front of Hotel
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.8, 8), trunkMat);
-      trunk.position.y = 0.9;
-      trunk.castShadow = true;
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0), leafMat);
-      crown.position.y = 2.35;
-      crown.castShadow = true;
-      tree.add(trunk, crown);
-      tree.position.set(tx, 0.16, z);
-      root.add(tree);
+  /* ---------- Nhà ống ---------- */
+  const facadeMats = new Map();
+  const awningMats = new Map();
+  function shophouse(x, z, rotY, w, floors, sign, opts) {
+    opts = opts || {};
+    const g = new THREE.Group();
+    g.position.set(x, 0.16, z);
+    g.rotation.y = rotY;
+    stat.add(g);
+    const wall = opts.wall || pick(WALLS);
+    const shutter = pick(SHUTTERS);
+    const h = floors * 3;
+    const d = 8;
+    addTo(g, G.box(w, h, d), mat(new THREE.Color(wall).getHex()), { p: [0, h / 2, -d / 2], cast: true, recv: true });
+    const fk = wall + floors + shutter;
+    if (!facadeMats.has(fk)) facadeMats.set(fk, texMat(facadeTex(wall, floors, shutter)));
+    addTo(g, G.plane(w, h), facadeMats.get(fk), { p: [0, h / 2, 0.012] });
+    addTo(g, G.box(w, 0.5, 0.25), mat(0xd6d3d1), { p: [0, h + 0.25, -0.12] });
+    if (rnd() < 0.6) {
+      addTo(g, G.cyl(0.36, 0.36, 1.1, 10), mat(0xe5e7eb, { shiny: 120 }), { p: [(rnd() - 0.5) * (w - 1.2), h + 0.6, -2.2], r: [0, 0, PI / 2] });
+      addTo(g, G.box(1.0, 0.25, 0.6), dark, { p: [0, h + 0.12, -2.2] });
     }
+    const railM = mat(0x334155);
+    for (let f = 1; f < floors; f++) {
+      const y = f * 3;
+      addTo(g, G.box(w - 0.5, 0.12, 0.7), mat(0xe7e5e4), { p: [0, y, 0.35], cast: true });
+      addTo(g, G.box(w - 0.5, 0.05, 0.05), railM, { p: [0, y + 0.62, 0.68] });
+      const n = Math.floor((w - 0.5) / 0.28);
+      for (let i = 0; i <= n; i++) addTo(g, G.box(0.03, 0.56, 0.03), railM, { p: [-(w - 0.5) / 2 + i * 0.28, y + 0.34, 0.68] });
+      if (rnd() < 0.55) {
+        const px = (rnd() - 0.5) * (w - 1.4);
+        addTo(g, G.box(0.36, 0.26, 0.26), mat(0xb45309), { p: [px, y + 0.19, 0.45] });
+        addTo(g, G.ico(0.26, 0), mat(0x2f9e44, { flat: true }), { p: [px, y + 0.5, 0.45] });
+      }
+    }
+    if (opts.awning !== false) {
+      const aw = opts.awning || pick(AWNINGS);
+      const ak = aw.join();
+      if (!awningMats.has(ak)) awningMats.set(ak, texMat(stripeTex(aw[0], aw[1], 8, true)));
+      addTo(g, G.box(w - 0.3, 0.05, 1.3), awningMats.get(ak), { p: [0, 2.15, 0.62], r: [0.28, 0, 0], cast: true });
+    }
+    if (sign) addTo(g, G.box(w - 0.7, 0.55, 0.08), signMat(sign[0], sign[1], sign[2]), { p: [0, 2.62, 0.06] });
+    return g;
+  }
+
+  // Q1 (phải đường chính, mặt về -X): khách sạn + dãy nhà
+  [[7, ["TẠP HÓA", "#fef08a", "#b91c1c"]], [11, ["SỬA XE", "#1d4ed8", "#ffffff"]], [15, ["NHÀ THUỐC", "#16a34a", "#ffffff"]], [19, null]].forEach(([z, s]) =>
+    shophouse(7.6, z, -PI / 2, 4, 3 + Math.floor(rnd() * 2), s)
+  );
+  // Q2 (trái đường chính, mặt về +X)
+  [[-4.4, ["BÁNH MÌ", "#f59e0b", "#1a1612"]], [-0.4, null], [3.6, ["PHỞ BÒ", "#b91c1c", "#fde047"]], [7.6, null], [11.6, ["CƠM TẤM", "#0f766e", "#ffffff"]], [15.6, null], [19.6, null]].forEach(([z, s]) =>
+    shophouse(-7.6, z, PI / 2, 4, 2 + Math.floor(rnd() * 3), s)
+  );
+  // Q2 mặt về -Z (bên kia đường ngang)
+  [-17.6, -21.6, -25.6, -29.6].forEach((x) => shophouse(x, -6.4, PI, 4, 2 + Math.floor(rnd() * 3), null));
+  [17.6, 21.6, 25.6].forEach((x) => shophouse(x, -6.4, PI, 4, 2 + Math.floor(rnd() * 3), null));
+  // Q3 (điểm trả khách), mặt về +Z
+  [
+    [-9.6, ["TIỆM TÓC", "#db2777", "#ffffff"]],
+    [-13.6, ["CÀ PHÊ", "#78350f", "#fef3c7"]],
+    [-17.6, ["TẠP HÓA", "#fef08a", "#b91c1c"]],
+    [-21.6, null],
+    [-25.6, ["BÁNH CUỐN", "#ea580c", "#ffffff"]],
+    [-29.6, null],
+    [-33.6, null]
+  ].forEach(([x, s]) => shophouse(x, -21.6, 0, 4, 2 + Math.floor(rnd() * 3), s, x === -13.6 ? { wall: "#f1e3c8", awning: ["#78350f", "#fef3c7"] } : null));
+  [9.6, 13.6, 17.6, 21.6, 25.6].forEach((x) => shophouse(x, -21.6, 0, 4, 2 + Math.floor(rnd() * 3), null));
+  [-33.6, -37.6, -41.6].forEach((z) => {
+    shophouse(-7.6, z, PI / 2, 4, 2 + Math.floor(rnd() * 3), null);
+    shophouse(7.6, z, -PI / 2, 4, 2 + Math.floor(rnd() * 3), null);
   });
-  animated.scrollers = scrollers;
 
-  // Clouds
-  [makeCloud(THREE, -8, 11, -18, 1.2), makeCloud(THREE, 8, 12, -20, 1.3)].forEach((c) => root.add(c));
-
-  // 1. HOTEL BUILDING (Khách sạn)
-  const hotelGroup = new THREE.Group();
-  hotelGroup.position.set(6.4, 0.16, -2.5);
-  const hBody = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 6.2, 5.2),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 })
-  );
-  hBody.position.y = 3.1;
-  hBody.castShadow = true;
-  hBody.receiveShadow = true;
-  hotelGroup.add(hBody);
-  const canopy = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 0.2, 2.4),
-    new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.6 })
-  );
-  canopy.position.set(-2.5, 2.2, 0);
-  hotelGroup.add(canopy);
-  const hotelTex = new THREE.CanvasTexture(makeLabelTexture("HOTEL", "#14532d", "#fef08a", 256, 96, 52));
-  const hotelSign = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.82, 2.4),
-    new THREE.MeshStandardMaterial({ map: hotelTex, roughness: 0.4 })
-  );
-  hotelSign.position.set(-2.16, 4.7, 0);
-  hotelGroup.add(hotelSign);
-  root.add(hotelGroup);
-  register("hotel", hotelGroup, [4.6, 2.2, -2.5], [0.2, 2.6, 2.2], [4.5, 5.5, 5.0], [0, 2.8, 0]);
-
-  // 2. MOTORBIKE + DRIVER (Xe máy + Tài xế áo xanh)
-  const bikeGroup = new THREE.Group();
-  bikeGroup.position.set(1.3, 0.08, 0.8);
-  bikeGroup.rotation.y = Math.PI; // facing -Z down the street
-
-  const greenMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.4, metalness: 0.15 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 });
-
-  // Wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.18, 16);
-  const frontWheel = new THREE.Mesh(wheelGeo, darkMat);
-  frontWheel.rotation.z = Math.PI / 2;
-  frontWheel.position.set(0, 0.36, 0.78);
-  frontWheel.castShadow = true;
-  const backWheel = new THREE.Mesh(wheelGeo, darkMat);
-  backWheel.rotation.z = Math.PI / 2;
-  backWheel.position.set(0, 0.36, -0.78);
-  backWheel.castShadow = true;
-  bikeGroup.add(frontWheel, backWheel);
-
-  // Frame & seat
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 1.45), greenMat);
-  chassis.position.set(0, 0.62, -0.05);
-  chassis.castShadow = true;
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.92), darkMat);
-  seat.position.set(0, 0.86, -0.22);
-  const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.72, 0.22), greenMat);
-  frontShield.position.set(0, 0.84, 0.62);
-  frontShield.rotation.x = -0.22;
-  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.78, 8), chromeMat);
-  handlebar.rotation.z = Math.PI / 2;
-  handlebar.position.set(0, 1.18, 0.56);
-  const headlight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.7 })
-  );
-  headlight.position.set(0, 1.06, 0.74);
-  bikeGroup.add(chassis, seat, frontShield, handlebar, headlight);
-
-  // Driver sitting on motorbike
-  const driver = makeCharacter(THREE, {
-    skin: 0xe6b48a,
-    shirt: 0x16a34a,
-    pants: 0x1e293b,
-    helmetColor: 0x15803d
+  // Khách sạn (mặt tiền vẽ riêng)
+  const hc = document.createElement("canvas");
+  hc.width = 256;
+  hc.height = 320;
+  const hx = hc.getContext("2d");
+  hx.fillStyle = "#f5efe0";
+  hx.fillRect(0, 0, 256, 320);
+  for (let f = 0; f < 4; f++) {
+    for (let i = 0; i < 5; i++) {
+      hx.fillStyle = "#1e3a5f";
+      hx.fillRect(14 + i * 48, 16 + f * 58, 34, 40);
+      hx.fillStyle = "rgba(125,211,252,0.55)";
+      hx.fillRect(17 + i * 48, 19 + f * 58, 28, 34);
+      hx.fillStyle = "#d6c7a1";
+      hx.fillRect(10 + i * 48, 56 + f * 58, 42, 5);
+    }
+  }
+  hx.fillStyle = "#1e293b";
+  hx.fillRect(80, 252, 96, 68);
+  hx.fillStyle = "rgba(186,230,253,0.7)";
+  hx.fillRect(86, 258, 40, 62);
+  hx.fillRect(130, 258, 40, 62);
+  hx.fillStyle = "#1e3a5f";
+  hx.fillRect(14, 262, 50, 40);
+  hx.fillRect(192, 262, 50, 40);
+  const hotelFront = texMat(toTex(hc));
+  addTo(stat, G.box(7, 13.2, 11), mat(0xf5efe0), { p: [11.1, 6.76, -0.5], cast: true, recv: true });
+  addTo(stat, G.plane(11, 13.2), hotelFront, { p: [7.59, 6.76, -0.5], r: [0, -PI / 2, 0] });
+  addTo(stat, G.box(7.4, 0.5, 11.4), mat(0xd6c7a1), { p: [11.1, 13.6, -0.5] });
+  addTo(stat, G.box(2.4, 0.25, 3.8), mat(0x9f1239), { p: [6.4, 3.3, -0.5], cast: true });
+  addTo(stat, G.plane(3.6, 0.55), texMat(labelTex("HOTEL", "#9f1239", "#fde68a", 512, 80, 64, false)), { p: [5.19, 3.3, -0.5], r: [0, -PI / 2, 0] });
+  [[5.4, -2.2], [5.4, 1.2]].forEach(([x, z]) => addTo(stat, G.cyl(0.08, 0.08, 3.2, 8), mat(0xd4a017, { shiny: 80 }), { p: [x, 1.76, z] }));
+  addTo(stat, G.plane(1.8, 2.6), mat(0xb91c1c), { p: [6.6, 0.175, -0.5], r: [-PI / 2, 0, 0] });
+  [[6.9, -2.9], [6.9, 1.9]].forEach(([x, z]) => {
+    addTo(stat, G.cyl(0.28, 0.22, 0.5, 10), mat(0x78716c), { p: [x, 0.41, z] });
+    addTo(stat, G.ico(0.42, 1), mat(0x2f9e44, { flat: true }), { p: [x, 0.95, z] });
   });
-  driver.position.set(0, 0.35, -0.15);
-  driver.scale.setScalar(0.88);
-  bikeGroup.add(driver);
+  const vSign = labelCanvas("H\nO\nT\nE\nL", "#14532d", "#fef08a", 128, 512, 84, false);
+  const vSignM = texMat(toTex(vSign), { emissive: 0xffffff, ei: 0.25 });
+  addTo(stat, G.box(0.9, 3.6, 0.2), vSignM, { p: [7.1, 8.5, 4.6] });
+  const hotelHit = new THREE.Group();
+  hotelHit.position.set(7.6, 0.16, -0.5);
+  root.add(hotelHit);
+  register("hotel", hotelHit, { focus: [0, 4, 0], view: [-11, 1.6, 5.5], hit: [2.4, 8, 11], hitAt: [1.2, 4, 0] });
 
-  root.add(bikeGroup);
-  animated.bikeGroup = bikeGroup;
-  animated.wheels = [frontWheel, backWheel];
-  register("bike", bikeGroup, [1.3, 1.1, 0.8], [-2.2, 2.5, 4.4], [1.2, 1.9, 2.2], [0, 0.95, 0]);
-
-  // 3. SPARE HELMET FOR PASSENGER (Mũ bảo hiểm khách)
-  const spareHelmetGroup = new THREE.Group();
-  spareHelmetGroup.position.set(2.3, 0.16, 0.2);
-  const helmetStand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.32, 0.58, 12),
-    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
-  );
-  helmetStand.position.y = 0.29;
-  spareHelmetGroup.add(helmetStand);
-  const spareHelmet = makeHelmetMesh(THREE, 0x16a34a);
-  spareHelmet.position.set(0, 0.62, 0);
-  spareHelmet.scale.setScalar(1.1);
-  spareHelmetGroup.add(spareHelmet);
-  root.add(spareHelmetGroup);
-  animated.spareHelmet = spareHelmet;
-  register("helmet", spareHelmetGroup, [2.3, 0.85, 0.2], [0.1, 1.9, 3.2], [1.1, 1.2, 1.1], [0, 0.65, 0]);
-
-  // 4. FOREIGN TOURIST (Khách nước ngoài vẫy xe)
-  const tourist = makeCharacter(THREE, {
-    skin: 0xfad4bc,
-    shirt: 0xef4444,
-    pants: 0x3b82f6,
-    backpack: 0xf59e0b,
-    hair: 0xb45309
+  // Cột điện + dây điện chằng chịt
+  const poleM = mat(0xb5b0a6);
+  const lampMat = mat(0xfff7d6, { emissive: 0xffd27a, ei: 0.05, unique: true });
+  const poles = { q1: [], q2: [], q3: [], q4: [] };
+  function pole(x, z, list, lampDir) {
+    addTo(stat, G.cyl(0.11, 0.17, 8, 4), poleM, { p: [x, 4, z], r: [0, PI / 4, 0], cast: true });
+    addTo(stat, G.box(1.4, 0.1, 0.1), poleM, { p: [x, 7.2, z], r: [0, list === poles.q3 || list === poles.q4 ? 0 : PI / 2, 0] });
+    if (rnd() < 0.35) addTo(stat, G.cyl(0.25, 0.25, 0.7, 8), mat(0x6b7280), { p: [x + 0.3, 6.1, z] });
+    if (lampDir) {
+      addTo(stat, G.box(Math.abs(lampDir[0]) * 1.2 + 0.06, 0.06, Math.abs(lampDir[1]) * 1.2 + 0.06), dark, { p: [x + lampDir[0] * 0.6, 6.4, z + lampDir[1] * 0.6] });
+      addTo(stat, G.box(0.45, 0.12, 0.28), dark, { p: [x + lampDir[0] * 1.2, 6.35, z + lampDir[1] * 1.2] });
+      addTo(stat, G.box(0.36, 0.04, 0.2), lampMat, { p: [x + lampDir[0] * 1.2, 6.28, z + lampDir[1] * 1.2] });
+    }
+    list.push([x, z]);
+  }
+  [13, 5, -4].forEach((z, i) => pole(4.05, z, poles.q1, i % 2 ? null : [-1, 0]));
+  [16, 8, 0, -6].forEach((z, i) => pole(-4.05, z, poles.q2, i % 2 ? [1, 0] : null));
+  [-10, -18, -26, -34].forEach((x, i) => pole(x, -18.05, poles.q3, i % 2 ? null : [0, 1]));
+  [10, 18, 26].forEach((x) => pole(x, -18.05, poles.q4, null));
+  const spans = [];
+  Object.keys(poles).forEach((k) => {
+    const list = poles[k];
+    for (let i = 0; i < list.length - 1; i++) {
+      const a = list[i];
+      const b = list[i + 1];
+      [7.15, 6.9, 6.6, 6.25, 6.0].forEach((h, j) => {
+        const o = (j - 2) * 0.08;
+        spans.push([[a[0] + o, h, a[1] + o], [b[0] + o, h + (rnd() - 0.5) * 0.2, b[1] + o], 0.3 + rnd() * 0.5]);
+      });
+    }
+    list.forEach(([x, z]) => {
+      const toFacade = k === "q1" ? [7.6, z + (rnd() - 0.5) * 2] : k === "q2" ? [-7.6, z + (rnd() - 0.5) * 2] : [x + (rnd() - 0.5) * 2, -21.6];
+      spans.push([[x, 6.3, z], [toFacade[0], 4.6, toFacade[1]], 0.25]);
+      spans.push([[x, 6.0, z], [toFacade[0] + 0.3, 5.0, toFacade[1] + 0.4], 0.35]);
+    });
   });
-  tourist.position.set(3.8, 0.16, -1.3);
-  tourist.rotation.y = -1.2;
-  // Tourist's hidden helmet (appears when driver reminds them!)
-  const wornHelmet = makeHelmetMesh(THREE, 0x16a34a);
-  wornHelmet.position.set(0, 0.16, 0);
-  wornHelmet.scale.setScalar(0.96);
-  wornHelmet.visible = false;
-  tourist.userData.rig.headGroup.add(wornHelmet);
-  animated.wornHelmet = wornHelmet;
-  root.add(tourist);
-  animated.tourist = tourist;
-  register("tourist", tourist, [3.8, 1.35, -1.3], [0.2, 2.25, -0.4], [1.3, 2.2, 1.2], [0, 1.1, 0]);
+  spans.push([[4.05, 6.9, -4], [-4.05, 6.8, -6], 0.6]);
+  spans.push([[4.05, 6.6, -4], [-4.05, 6.5, -6], 0.8]);
+  spans.push([[-4.05, 6.9, -6], [-10, 6.9, -18.05], 0.5]);
+  stat.add(makeWires(spans, 0x1f1f1f));
 
-  // 5. MAP PHONE (Bản đồ trên điện thoại)
-  const mapGroup = new THREE.Group();
-  mapGroup.position.set(3.2, 1.32, -1.9);
-  const mapTex = new THREE.CanvasTexture(makeLabelTexture("MAP 🗺", "#dbeafe", "#1d4ed8", 220, 280, 44));
-  const mapPhone = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.66, 0.06),
-    new THREE.MeshStandardMaterial({ map: mapTex, emissive: 0x1e3a8a, emissiveIntensity: 0.2 })
-  );
-  mapPhone.rotation.y = -0.7;
-  mapPhone.castShadow = true;
-  mapGroup.add(mapPhone);
-  root.add(mapGroup);
-  animated.mapPhone = mapGroup;
-  register("map", mapGroup, [3.2, 1.32, -1.9], [0.9, 1.9, 0.8], [1.0, 1.0, 0.9], [0, 0, 0]);
-
-  // 6. TRAFFIC LIGHT (Đèn giao thông + Rẽ trái)
-  const lightGroup = new THREE.Group();
-  lightGroup.position.set(-3.9, 0.16, -6.5);
-  const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.2, 10), darkMat);
-  tlPole.position.y = 2.1;
-  const tlArm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14), darkMat);
-  tlArm.position.set(0.75, 4.0, 0);
-  const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.38, 0.42), darkMat);
-  tlBox.position.set(1.4, 3.6, 0);
-  const redLamp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.15, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.0 })
-  );
-  redLamp.position.set(1.4, 3.98, 0.2);
-  const greenLamp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.15, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.15 })
-  );
-  greenLamp.position.set(1.4, 3.22, 0.2);
-  lightGroup.add(tlPole, tlArm, tlBox, redLamp, greenLamp);
-  root.add(lightGroup);
-  animated.redLamp = redLamp;
-  animated.greenLamp = greenLamp;
-  register("traffic", lightGroup, [-2.5, 3.2, -6.5], [-0.4, 2.5, -1.0], [2.4, 4.2, 1.4], [0.7, 2.2, 0]);
-
-  // 7. DIRECTION ARROW ON ROAD (Đi thẳng / Rẽ trái)
-  const arrowGroup = new THREE.Group();
-  arrowGroup.position.set(-0.2, 0.14, -4.6);
-  const arrowMat = new THREE.MeshStandardMaterial({
-    color: 0x22c55e,
-    emissive: 0x16a34a,
-    emissiveIntensity: 0.45,
-    roughness: 0.3
+  // Cây xanh gốc quét vôi trắng
+  [[4.7, 9], [4.7, 17], [-4.7, -2.2], [-4.7, 6], [-4.7, 14], [-20, -18.5], [-27.5, -18.5], [-33, -18.5], [12, -18.5], [20, -18.5], [11, -9.5], [16, -9.5], [-12, -9.5], [-22, -9.5], [-30, -9.5], [4.8, -36], [-4.8, -32]].forEach(([x, z]) => {
+    const t = makeTree(0.9 + rnd() * 0.35, true);
+    t.position.set(x, 0.16, z);
+    t.rotation.y = rnd() * PI;
+    stat.add(t);
   });
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 1.5), arrowMat);
-  shaft.position.z = 0.35;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.0, 4), arrowMat);
-  tip.rotation.x = -Math.PI / 2;
-  tip.rotation.y = Math.PI / 4;
-  tip.position.z = -0.85;
-  arrowGroup.add(shaft, tip);
-  root.add(arrowGroup);
-  animated.roadArrow = arrowGroup;
-  register("straight", arrowGroup, [-0.2, 0.3, -4.6], [0.2, 2.6, 0.4], [1.8, 0.9, 2.8], [0, 0.3, -0.2]);
 
-  // 8. STOP POINT ON SIDEWALK (Điểm dừng đón/trả khách)
-  const stopGroup = new THREE.Group();
-  stopGroup.position.set(-4.3, 0.16, -1.6);
-  const stopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), chromeMat);
-  stopPole.position.y = 1.1;
-  const stopTex = new THREE.CanvasTexture(makeLabelTexture("STOP", "#dc2626", "#ffffff", 192, 192, 54));
-  const stopSign = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.46, 0.08, 8),
-    new THREE.MeshStandardMaterial({ map: stopTex, roughness: 0.4 })
-  );
-  stopSign.rotation.x = Math.PI / 2;
-  stopSign.position.y = 2.1;
-  stopGroup.add(stopPole, stopSign);
-  root.add(stopGroup);
-  register("stop", stopGroup, [-4.3, 1.7, -1.6], [-0.8, 2.1, 1.4], [1.2, 2.5, 1.1], [0, 1.2, 0]);
+  // Xe máy đậu trên vỉa hè
+  const parked = [[-6.3, -3.4, -PI / 2], [-6.3, -2.6, -PI / 2], [-6.3, 1.0, -PI / 2], [-6.3, 1.8, -PI / 2], [-6.3, 8.4, -PI / 2], [-6.3, 9.2, -PI / 2], [-6.3, 12.8, -PI / 2], [6.3, 6.2, PI / 2], [6.3, 7.0, PI / 2], [6.3, 10.4, PI / 2], [6.3, 14.6, PI / 2], [-17.0, -20.3, PI], [-17.8, -20.3, PI], [-21.6, -20.3, PI], [-26.2, -20.3, PI], [13, -20.3, PI], [13.8, -20.3, PI]];
+  parked.forEach(([x, z, r]) => {
+    const b = makeBike(pick(BIKE_COLORS));
+    b.group.position.set(x, 0.16, z);
+    b.group.rotation.y = r + (rnd() - 0.5) * 0.25;
+    stat.add(b.group);
+  });
 
-  // 9. FARE / PRICE BOARD (Báo giá 50.000đ)
-  const priceGroup = new THREE.Group();
-  priceGroup.position.set(-3.4, 1.25, 1.4);
-  const priceTex = new THREE.CanvasTexture(makeLabelTexture("50,000đ", "#fef08a", "#1a1612", 256, 128, 48));
-  const priceBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.52, 0.08),
-    new THREE.MeshStandardMaterial({ map: priceTex, roughness: 0.4 })
-  );
-  priceBoard.rotation.y = 0.55;
-  priceBoard.castShadow = true;
-  priceGroup.add(priceBoard);
-  root.add(priceGroup);
-  animated.priceBoard = priceGroup;
-  register("price", priceGroup, [-3.4, 1.25, 1.4], [-0.8, 1.9, 3.8], [1.2, 0.9, 0.8], [0, 0, 0]);
+  // Quán phở vỉa hè: bàn thấp, ghế nhựa, xe đẩy, khách ngồi ăn
+  function stall(cx, cz, rot, seated) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0.16, cz);
+    g.rotation.y = rot;
+    stat.add(g);
+    addTo(g, G.box(0.9, 0.05, 0.6), mat(0xe5e7eb, { shiny: 80 }), { p: [0, 0.5, 0] });
+    [[-0.4, -0.25], [0.4, -0.25], [-0.4, 0.25], [0.4, 0.25]].forEach(([x, z]) => addTo(g, G.box(0.04, 0.48, 0.04), dark, { p: [x, 0.25, z] }));
+    addTo(g, G.cyl(0.09, 0.07, 0.08, 10), white, { p: [-0.18, 0.56, 0] });
+    addTo(g, G.cyl(0.09, 0.07, 0.08, 10), white, { p: [0.2, 0.56, 0.05] });
+    [[-0.75, 0, PI / 2], [0.75, 0, -PI / 2], [0, -0.62, 0], [0, 0.62, PI]].forEach(([x, z, r], i) => {
+      const s = makeStool(i % 2 ? 0x2563eb : 0xdc2626);
+      s.position.set(x, 0, z);
+      g.add(s);
+      if (i < seated) {
+        const pp = makePerson({ skin: pick([0xe6b48a, 0xd9a066, 0xc98f5e]), shirt: pick([0xf8fafc, 0x64748b, 0xfbbf24, 0x0ea5e9, 0xa21caf]), pants: pick([0x1f2937, 0x334155, 0x78716c]) });
+        freezePose(pp, "sit");
+        pp.root.position.set(x, 0.39 - HIP + 0.12, z);
+        pp.root.rotation.y = r;
+        pp.root.scale.setScalar(0.92);
+        g.add(pp.root);
+      }
+    });
+    return g;
+  }
+  stall(-5.4, 3.6, 0, 2);
+  const cart = new THREE.Group();
+  cart.position.set(-6.7, 0.16, 5.3);
+  stat.add(cart);
+  addTo(cart, G.box(1.2, 0.85, 0.6), mat(0x60a5fa, { opacity: 0.85 }), { p: [0, 0.75, 0] });
+  addTo(cart, G.box(1.24, 0.08, 0.64), dark, { p: [0, 0.32, 0] });
+  addTo(cart, G.cyl(0.3, 0.3, 0.45, 12), mat(0xd1d5db, { shiny: 100 }), { p: [0.3, 1.4, 0] });
+  addTo(cart, G.box(1.2, 0.3, 0.02), texMat(labelTex("PHỞ", "#fef08a", "#b91c1c", 256, 64, 48, false)), { p: [0, 0.95, 0.31] });
+  stall(-16.2, -20.0, PI / 2, 1);
 
-  // 10. QR PAYMENT STAND (Thanh toán QR)
-  const qrGroup = new THREE.Group();
-  qrGroup.position.set(2.45, 0.16, 2.1);
-  const qrBase = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.56, 0.5), darkMat);
-  qrBase.position.y = 0.28;
-  const qrTex = new THREE.CanvasTexture(makeQrTexture());
-  const qrCard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.76, 0.86, 0.08),
-    new THREE.MeshStandardMaterial({ map: qrTex, roughness: 0.35 })
-  );
-  qrCard.position.y = 1.0;
-  qrCard.rotation.y = -0.35;
-  qrCard.castShadow = true;
-  qrGroup.add(qrBase, qrCard);
-  root.add(qrGroup);
-  animated.qrCard = qrCard;
-  register("qr", qrGroup, [2.45, 1.0, 2.1], [0.5, 1.8, 4.8], [1.2, 1.6, 1.1], [0, 0.8, 0]);
+  // Mây, thành phố xa
+  const clouds = [makeCloud(-16, 17, -40, 2.2), makeCloud(10, 19, -46, 2.6), makeCloud(26, 16, -28, 1.8), makeCloud(-30, 18, 0, 2)];
+  clouds.forEach((c) => root.add(c));
+  for (let i = 0; i < 18; i++) {
+    const w = 5 + rnd() * 6;
+    const h = 10 + rnd() * 26;
+    addTo(stat, G.box(w, h, w), mat(pick([0xcbd5e1, 0xb8c4d6, 0xd6d3d1, 0xc7d2fe])), { p: [-60 + i * 7 + rnd() * 3, h / 2, -62 - rnd() * 12] });
+  }
+  for (let i = 0; i < 8; i++) {
+    const h = 10 + rnd() * 18;
+    addTo(stat, G.box(6, h, 6), mat(pick([0xcbd5e1, 0xd6d3d1])), { p: [pick([-1, 1]) * (40 + rnd() * 12), h / 2, -40 + i * 9] });
+  }
+
+  /* ---------- VẬT CHẠM ĐƯỢC ---------- */
+  // Đèn giao thông góc ngã tư
+  const tl = new THREE.Group();
+  tl.position.set(4.2, 0.16, -9.9);
+  root.add(tl);
+  addTo(tl, G.cyl(0.1, 0.13, 5.2, 10), dark, { p: [0, 2.6, 0], cast: true });
+  addTo(tl, G.box(2.6, 0.12, 0.12), dark, { p: [-1.3, 5.0, 0] });
+  addTo(tl, G.box(0.42, 1.2, 0.34), mat(0x111827), { p: [-2.4, 4.45, 0], cast: true });
+  addTo(tl, G.box(0.3, 0.8, 0.26), mat(0x111827), { p: [0, 2.6, 0.18] });
+  const lampR = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+  const lampY = new THREE.MeshBasicMaterial({ color: 0x4a3a10 });
+  const lampG = new THREE.MeshBasicMaterial({ color: 0x0f3a1f });
+  [[lampR, 4.82], [lampY, 4.45], [lampG, 4.08]].forEach(([m, y]) => {
+    addTo(tl, G.sph(0.13, 12, 8), m, { p: [-2.4, y, 0.15], s: [1, 1, 0.5] });
+    addTo(tl, G.box(0.34, 0.05, 0.16), mat(0x111827), { p: [-2.4, y + 0.15, 0.22] });
+  });
+  [[lampR, 2.82], [lampY, 2.6], [lampG, 2.38]].forEach(([m, y]) => addTo(tl, G.sph(0.08, 10, 6), m, { p: [0, y, 0.32], s: [1, 1, 0.5] }));
+  register("traffic", tl, { focus: [-2.2, 2.4, 1.6], view: [-1.4, 1.6, 9.0], hit: [3.4, 5.6, 1.2], hitAt: [-1.3, 2.8, 0] });
+
+  // Mũi tên sơn trên đường + mũi tên xanh nổi
+  const arrowG = new THREE.Group();
+  arrowG.position.set(1.8, 0.02, -3.0);
+  root.add(arrowG);
+  addTo(arrowG, G.box(0.35, 0.02, 1.4), white, { p: [0, 0, 0.4] });
+  addTo(arrowG, G.cone(0.5, 0.9, 3), white, { p: [0, 0, -0.7], r: [-PI / 2, 0, 0], s: [1, 1, 0.04] });
+  const floatArrow = new THREE.Group();
+  floatArrow.position.y = 1.0;
+  arrowG.add(floatArrow);
+  const greenGlow = mat(0x22c55e, { emissive: 0x16a34a, ei: 0.7 });
+  addTo(floatArrow, G.box(0.4, 0.12, 1.1), greenGlow, { p: [0, 0, 0.35], cast: true });
+  addTo(floatArrow, G.cone(0.55, 0.8, 4), greenGlow, { p: [0, 0, -0.55], r: [-PI / 2, 0, PI / 4], s: [1, 1, 0.25] });
+  register("straight", arrowG, { focus: [0, 0.6, 0], view: [-1.8, 3.4, 7.2], hit: [1.6, 1.6, 2.6], hitAt: [0, 0.6, 0] });
+
+  // Biển STOP ở điểm trả khách
+  const stopG = new THREE.Group();
+  stopG.position.set(-13.2, 0.16, -18.0);
+  root.add(stopG);
+  addTo(stopG, G.cyl(0.05, 0.05, 2.3, 8), mat(0xd1d5db, { shiny: 80 }), { p: [0, 1.15, 0], cast: true });
+  const oc = document.createElement("canvas");
+  oc.width = 192;
+  oc.height = 192;
+  const ox = oc.getContext("2d");
+  ox.fillStyle = "#ffffff";
+  ox.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = PI / 8 + (i * PI) / 4;
+    ox.lineTo(96 + Math.cos(a) * 94, 96 + Math.sin(a) * 94);
+  }
+  ox.fill();
+  ox.fillStyle = "#dc2626";
+  ox.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = PI / 8 + (i * PI) / 4;
+    ox.lineTo(96 + Math.cos(a) * 84, 96 + Math.sin(a) * 84);
+  }
+  ox.fill();
+  ox.fillStyle = "#ffffff";
+  ox.font = "900 56px system-ui, Arial, sans-serif";
+  ox.textAlign = "center";
+  ox.textBaseline = "middle";
+  ox.fillText("STOP", 96, 100);
+  const stopM = texMat(toTex(oc), { alphaTest: 0.5 });
+  addTo(stopG, G.plane(0.85, 0.85), stopM, { p: [0.06, 2.15, 0], r: [0, PI / 2, 0] });
+  addTo(stopG, G.plane(0.85, 0.85), stopM, { p: [0.05, 2.15, 0], r: [0, -PI / 2, 0] });
+  register("stop", stopG, { focus: [0, 1.5, 0], view: [6.4, 1.6, 4.2], hit: [1.4, 2.8, 1.4], hitAt: [0, 1.4, 0] });
+
+  // Bảng QR trước quán cà phê
+  const qrG = new THREE.Group();
+  qrG.position.set(-14.9, 0.16, -18.5);
+  qrG.rotation.y = 0.35;
+  root.add(qrG);
+  addTo(qrG, G.box(0.06, 1.0, 0.06), dark, { p: [-0.25, 0.5, -0.05], r: [0.15, 0, 0] });
+  addTo(qrG, G.box(0.06, 1.0, 0.06), dark, { p: [0.25, 0.5, -0.05], r: [0.15, 0, 0] });
+  addTo(qrG, G.box(0.66, 0.86, 0.04), mat(0x1d4ed8), { p: [0, 1.05, 0], r: [-0.15, 0, 0], cast: true });
+  addTo(qrG, G.plane(0.5, 0.5), texMat(qrTex()), { p: [0, 1.0, 0.03], r: [-0.15, 0, 0] });
+  addTo(qrG, G.plane(0.56, 0.12), texMat(labelTex("QUÉT MÃ", "#1d4ed8", "#ffffff", 256, 56, 40, false)), { p: [0, 1.38, 0.08], r: [-0.15, 0, 0] });
+  register("qr", qrG, { focus: [0, 1.0, 0], view: [2.6, 1.5, 4.6], hit: [1.1, 1.8, 1], hitAt: [0, 0.9, 0] });
+
+  // Ghế nhựa + mũ bảo hiểm cho khách
+  const stoolG = new THREE.Group();
+  stoolG.position.set(4.3, 0.16, 2.8);
+  root.add(stoolG);
+  stoolG.add(makeStool(0xdc2626));
+  const stoolHelmet = makeBikeHelmet(0x2563eb);
+  stoolHelmet.position.set(0, 0.55, 0);
+  stoolHelmet.scale.setScalar(1.2);
+  stoolG.add(stoolHelmet);
+  register("helmet", stoolG, { focus: [0, 0.7, 0], view: [-3.8, 2.2, 2.4], hit: [1.0, 1.2, 1.0], hitAt: [0, 0.5, 0] });
+
+  /* ---------- Xe của bạn + tài xế + khách ---------- */
+  const bike = makeBike(0x15803d);
+  const bikeG = bike.group;
+  root.add(bikeG);
+  const driver = makePerson({ skin: 0xc98f5e, shirt: 0x16a34a, pants: 0x1f2937, hat: "bike", hatColor: 0x15803d });
+  driver.root.position.set(0, bike.seatY - HIP + 0.02, -0.06);
+  bikeG.add(driver.root);
+  // Bảng giá treo bên hông trái
+  const priceG = new THREE.Group();
+  priceG.position.set(0.235, 0.7, -0.3);
+  bikeG.add(priceG);
+  addTo(priceG, G.plane(0.7, 0.4), texMat(labelTex("XE ÔM\n50,000đ", "#fde047", "#1a1612", 256, 148, 50)), { r: [0, PI / 2, 0] });
+  register("price", priceG, { focus: [0.05, 0.1, 0], view: [3.6, 1.4, 1.2], viewLocal: true, hit: [0.5, 0.7, 1.0], hitAt: [0.15, 0, 0] });
+  register("bike", bikeG, { focus: [0, 1.0, 0], view: [3.4, 2.0, 3.8], viewLocal: true, hit: [1.0, 1.6, 2.2], hitAt: [0, 0.8, 0] });
+
+  const tourist = makePerson({ skin: 0xf5d0b5, shirt: 0xef4444, pants: 0xd6c7a1, shorts: true, backpack: 0xf59e0b, hair: 0xc2873e, cap: 0x0ea5e9, glasses: true, beard: true });
+  root.add(tourist.root);
+  const touristHelmet = makeBikeHelmet(0x2563eb);
+  // Điện thoại bản đồ trên tay trái khách
+  const phone = new THREE.Group();
+  phone.position.set(0, -0.02, 0.06);
+  phone.rotation.x = -0.9;
+  phone.scale.setScalar(1.6);
+  tourist.arms[0].grip.add(phone);
+  addTo(phone, G.box(0.1, 0.18, 0.012), mat(0x111827), {});
+  const mc = document.createElement("canvas");
+  mc.width = 96;
+  mc.height = 160;
+  const mx = mc.getContext("2d");
+  mx.fillStyle = "#e0f2fe";
+  mx.fillRect(0, 0, 96, 160);
+  mx.strokeStyle = "#ffffff";
+  mx.lineWidth = 10;
+  mx.beginPath();
+  mx.moveTo(48, 0);
+  mx.lineTo(48, 160);
+  mx.moveTo(0, 70);
+  mx.lineTo(96, 70);
+  mx.stroke();
+  mx.strokeStyle = "#2563eb";
+  mx.lineWidth = 6;
+  mx.beginPath();
+  mx.moveTo(48, 150);
+  mx.lineTo(48, 70);
+  mx.lineTo(12, 70);
+  mx.stroke();
+  mx.fillStyle = "#dc2626";
+  mx.beginPath();
+  mx.arc(14, 60, 9, 0, PI * 2);
+  mx.fill();
+  addTo(phone, G.plane(0.088, 0.16), texMat(toTex(mc), { emissive: 0xffffff, ei: 0.35 }), { p: [0, 0, 0.007] });
+  register("map", phone, { focus: [0, 0, 0], view: [-2.6, 0.9, 1.8], hit: [0.4, 0.45, 0.35] });
+  register("tourist", tourist.root, { focus: [0, 1.3, 0], view: [1.6, 1.6, 5.0], viewLocal: true, hit: [0.9, 1.9, 0.8], hitAt: [0, 0.95, 0] });
+
+  // Đường xe chạy: khách sạn -> đèn đỏ -> rẽ trái -> quán cà phê
+  const pathPts = [[2.8, 1.8], [2.5, -0.6], [1.8, -3.5], [1.8, -6.9], [1.65, -10.4], [0.7, -13.4], [-1.6, -15.3], [-4.5, -15.8], [-8.0, -15.8], [-10.6, -16.0], [-12.0, -16.45]];
+  const curve = new THREE.CatmullRomCurve3(pathPts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal");
+  const curveLen = curve.getLength();
+  function nearestU(pt) {
+    let best = 0;
+    let bd = 1e9;
+    const v = new THREE.Vector3();
+    for (let i = 0; i <= 600; i++) {
+      curve.getPointAt(i / 600, v);
+      const d = Math.hypot(v.x - pt[0], v.z - pt[1]);
+      if (d < bd) {
+        bd = d;
+        best = i / 600;
+      }
+    }
+    return best;
+  }
+  const U = { hotel: 0, light: nearestU(pathPts[3]), road: nearestU(pathPts[8]), dest: 1 };
+  let curU = 0;
+  let tgtU = 0;
+  let speed = 0;
+  let prevYaw = PI;
+  let lean = 0;
+  const pv = new THREE.Vector3();
+  const tv = new THREE.Vector3();
+  function placeBike(dt) {
+    curve.getPointAt(curU, pv);
+    curve.getTangentAt(Math.min(0.999, Math.max(0.001, curU)), tv);
+    bikeG.position.set(pv.x, 0, pv.z);
+    const yaw = Math.atan2(tv.x, tv.z);
+    let dy = yaw - prevYaw;
+    while (dy > PI) dy -= PI * 2;
+    while (dy < -PI) dy += PI * 2;
+    prevYaw = yaw;
+    const targetLean = dt ? Math.max(-0.3, Math.min(0.3, (-dy / dt) * 0.18 * Math.min(1, speed / 3))) : 0;
+    lean += (targetLean - lean) * Math.min(1, (dt || 1) * 5);
+    bikeG.rotation.set(0, yaw, lean);
+  }
+  placeBike(0);
+
+  // Xe chạy qua lại (đã gộp, không chạm vào nhau)
+  const traffic = [];
+  function ambient(kind, color, lane) {
+    const g = new THREE.Group();
+    if (kind === "car") {
+      const body = mat(color, { shiny: 60 });
+      addTo(g, G.box(1.7, 0.6, 3.8), body, { p: [0, 0.6, 0], cast: true });
+      addTo(g, G.box(1.5, 0.55, 2.0), mat(0x1e3a5f, { shiny: 90 }), { p: [0, 1.15, -0.2], cast: true });
+      addTo(g, G.box(1.52, 0.08, 2.02), body, { p: [0, 1.45, -0.2] });
+      [[-0.8, 1.2], [0.8, 1.2], [-0.8, -1.2], [0.8, -1.2]].forEach(([x, z]) => addTo(g, G.cyl(0.32, 0.32, 0.22, 12), dark, { p: [x, 0.32, z], r: [0, 0, PI / 2] }));
+      addTo(g, G.box(1.4, 0.12, 0.05), mat(0xfef9c3, { emissive: 0xfde68a, ei: 0.6 }), { p: [0, 0.7, 1.91] });
+    } else {
+      const b = makeBike(color);
+      g.add(b.group);
+      const r = makePerson({ skin: pick([0xe6b48a, 0xd9a066, 0xc98f5e]), shirt: pick([0xf8fafc, 0x64748b, 0xfbbf24, 0x0ea5e9, 0xa21caf, 0x16a34a]), pants: 0x1f2937, hat: "bike", hatColor: pick([0xdc2626, 0xf8fafc, 0x1d4ed8, 0xfacc15]) });
+      freezePose(r, "ride");
+      r.root.position.set(0, b.seatY - HIP + 0.02, -0.06);
+      g.add(r.root);
+    }
+    const baked = bake(g);
+    hitboxes.push(addHitbox(baked, "street", kind === "car" ? [2, 2, 4.2] : [1, 2, 2.2], [0, 1, 0]));
+    root.add(baked);
+    traffic.push(Object.assign({ obj: baked }, lane));
+  }
+  ambient("bike", 0xb91c1c, { axis: "z", fixed: -1.8, from: -50, to: 24, pos: -30, v: 5.2, rot: 0 });
+  ambient("car", 0xf8fafc, { axis: "z", fixed: -1.9, from: -50, to: 24, pos: -5, v: 5.2, rot: 0 });
+  ambient("bike", 0x1d4ed8, { axis: "z", fixed: -1.6, from: -50, to: 24, pos: 18, v: 5.2, rot: 0 });
+  ambient("bike", 0x111827, { axis: "x", fixed: -12.2, from: -54, to: 36, pos: -40, v: 5.8, rot: PI / 2 });
+  ambient("bike", 0x7c3aed, { axis: "x", fixed: -12.3, from: -54, to: 36, pos: 4, v: 5.8, rot: PI / 2 });
+  const streetHit = new THREE.Group();
+  streetHit.position.set(-1.8, 0, 8);
+  root.add(streetHit);
+  register("street", streetHit, { focus: [0, 1.0, -4], view: [-5.5, 2.6, 6.5] });
+
+  const baked = bake(stat);
+  root.add(baked);
+
+  const HOTEL_SPOT = { p: [5.0, 0.16, 0.6], r: -PI / 2 };
+  const DEST_SPOT = { p: [-11.4, 0.16, -18.5], r: 0.1 };
+  let pax = false;
+  let touristAt = "hotel";
+
+  function setStage(st, animate) {
+    st = st || { bike: "hotel", pax: false, helmet: false };
+    tgtU = U[st.bike] != null ? U[st.bike] : 0;
+    if (!animate) {
+      curU = tgtU;
+      speed = 0;
+      placeBike(0);
+    }
+    setHat(tourist, st.helmet ? touristHelmet : null);
+    stoolHelmet.visible = !st.helmet;
+    pax = !!st.pax;
+    if (pax) {
+      if (tourist.root.parent !== bikeG) bikeG.add(tourist.root);
+      tourist.root.position.set(0, bike.seatY - HIP + 0.05, bike.paxZ);
+      tourist.root.rotation.set(0, 0, 0);
+      tourist.holdLeft = false;
+      phone.visible = false;
+    } else {
+      if (tourist.root.parent !== root) root.add(tourist.root);
+      const spot = st.bike === "hotel" ? HOTEL_SPOT : DEST_SPOT;
+      touristAt = st.bike === "hotel" ? "hotel" : "dest";
+      tourist.root.position.set(spot.p[0], spot.p[1], spot.p[2]);
+      tourist.root.rotation.set(0, spot.r, 0);
+      tourist.holdLeft = touristAt === "hotel";
+      phone.visible = touristAt === "hotel";
+    }
+  }
+  setStage(null, false);
+
+  function moving() {
+    return Math.abs(tgtU - curU) > 0.0005;
+  }
 
   return {
+    id: "xe-om",
     root,
     interactive,
     hitboxes,
-    animated,
-    defaultCamera: { focus: [1.3, 1.2, -1.2], pos: [-2.2, 3.3, 6.2] },
-    skyDay: 0x93c5fd,
-    skySunset: 0xfb923c,
-    update(t, state) {
-      // Tourist idle / wave animation
-      if (animated.tourist) {
-        const rig = animated.tourist.userData.rig;
-        rig.body.position.y = 0.74 + Math.sin(t * 2.6) * 0.02;
-        if (state.npcAction === "wave" || state.npcAction === "celebrate") {
-          rig.rightArmPivot.rotation.z = 2.45 + Math.sin(t * 8.5) * 0.38;
-          rig.headGroup.rotation.x = Math.sin(t * 6) * 0.14;
-        } else {
-          rig.rightArmPivot.rotation.z = 0.15 + Math.sin(t * 2) * 0.08;
+    speakers: { player: driver, tourist },
+    get defaultView() {
+      if (tgtU > U.road - 0.001) return { focus: [-11.5, 1.0, -16.5], pos: [-5.0, 6.0, -6.8] };
+      if (tgtU > U.hotel + 0.001) return { focus: [1.8, 1.4, -9.0], pos: [-4.2, 6.5, 0.5] };
+      return { focus: [2.4, 1.2, -0.6], pos: [-4.4, 5.2, 9.2] };
+    },
+    sky: { day: ["#3f8fd8", "#d9efff"], sunset: ["#40368a", "#ff9d5c"] },
+    fog: [30, 95],
+    setStage,
+    walkTo() {},
+    setSunset(on) {
+      lampMat.emissiveIntensity = on ? 1.8 : 0.05;
+      vSignM.emissiveIntensity = on ? 0.9 : 0.25;
+    },
+    follow(out) {
+      if (!moving()) return null;
+      out.set(bikeG.position.x, 1.1, bikeG.position.z);
+      return bikeG.rotation.y;
+    },
+    update(t, dt, ctx) {
+      // Xe của bạn chạy theo đường
+      const distLeft = (tgtU - curU) * curveLen;
+      if (Math.abs(distLeft) > 0.02) {
+        const want = Math.min(4.2, Math.abs(distLeft) * 1.4 + 0.4);
+        speed += (want - speed) * Math.min(1, dt * 1.6);
+        const step = Math.min(Math.abs(distLeft), speed * dt) * Math.sign(distLeft);
+        curU += step / curveLen;
+        bike.wheels.forEach((w) => (w.rotation.x += step / 0.36));
+        placeBike(dt);
+      } else {
+        if (curU !== tgtU) {
+          curU = tgtU;
+          placeBike(dt);
         }
+        speed = 0;
+        lean *= 0.9;
+        bikeG.rotation.z = lean;
       }
-      // Show helmet on tourist after helmet scene
-      if (animated.wornHelmet && animated.spareHelmet) {
-        const worn = !!state.flags.helmetWorn;
-        animated.wornHelmet.visible = worn;
-        animated.spareHelmet.visible = !worn;
-      }
-      // Road driving motion for straight/traffic scenes
-      if (state.driving) {
-        animated.scrollers.forEach((d) => {
-          d.position.z += 0.18;
-          if (d.position.z > 14) d.position.z = -26;
+      // Đèn: đỏ khi chờ ở ngã tư, xanh khi được đi
+      const green = tgtU > U.light + 0.001;
+      lampR.color.setHex(green ? 0x4a1210 : 0xff3b30);
+      lampG.color.setHex(green ? 0x22e06b : 0x0f3a1f);
+      // Xe cộ chạy vòng
+      traffic.forEach((c) => {
+        c.pos += c.v * dt;
+        if (c.pos > c.to) c.pos = c.from;
+        if (c.axis === "z") c.obj.position.set(c.fixed, 0, c.pos);
+        else c.obj.position.set(c.pos, 0, c.fixed);
+        c.obj.rotation.y = c.rot;
+      });
+      clouds.forEach((c, i) => {
+        c.position.x += dt * (0.25 + i * 0.05);
+        if (c.position.x > 45) c.position.x = -45;
+      });
+      floatArrow.visible = ctx.activeId === "straight" && !moving() && curU < U.light;
+      floatArrow.position.y = 1.0 + Math.sin(t * 4) * 0.12;
+      pose(driver, "ride", t, dt, ctx.talker === "player");
+      let tm = "idle";
+      if (pax) tm = "sit";
+      else if (ctx.npc === "wave") tm = "wave";
+      else if (ctx.cheer) tm = "cheer";
+      pose(tourist, tm, t, dt, ctx.talker === "tourist");
+      if (pax) {
+        tourist.arms.forEach((a) => {
+          a.sh.rotation.x = -0.75;
+          a.el.rotation.x = -0.5;
         });
-        animated.wheels.forEach((w) => {
-          w.rotation.x -= 0.25;
-        });
-        animated.bikeGroup.rotation.z = state.turnLeft ? 0.12 : Math.sin(t * 4) * 0.025;
-      } else if (animated.bikeGroup) {
-        animated.bikeGroup.rotation.z *= 0.9;
       }
-      // Traffic light toggle
-      if (animated.redLamp && animated.greenLamp) {
-        const greenOn = !!state.driving;
-        animated.redLamp.material.emissiveIntensity = greenOn ? 0.15 : 1.0;
-        animated.greenLamp.material.emissiveIntensity = greenOn ? 1.0 : 0.15;
-      }
-      if (animated.roadArrow) {
-        animated.roadArrow.rotation.y = state.turnLeft ? 0.85 : 0;
-        animated.roadArrow.position.y = 0.15 + Math.sin(t * 4) * 0.04;
-      }
-      if (animated.priceBoard) {
-        animated.priceBoard.position.y = 1.25 + Math.sin(t * 2.5) * 0.05;
-      }
+      stoolHelmet.rotation.y = ctx.activeId === "helmet" ? t * 1.4 : stoolHelmet.rotation.y;
     }
   };
 }

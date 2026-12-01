@@ -20,6 +20,7 @@ Trang sống: <https://culuagrok.github.io/english-phu-ho-xe-om/>. Repo chỉ �
 | `.nojekyll` | Pages không chạy Jekyll |
 | `README.md` | Cách chạy và thêm câu, cho người |
 | `docs/` | SRS, lộ trình, việc. Không phải giao diện |
+| `3d/` | Bản 3D thử nghiệm: `app.js` (camera, bảng), `worlds.js` (2 cảnh), `kit.js` (người, xe, texture), `quests.js` (kịch bản, chỉ trỏ `id` câu trong `data/`). Three.js để sẵn ở `3d/vendor/`. `?v=` riêng trong `3d/index.html` và trong các dòng `import` |
 
 Hash: `#/`, `#/phu-ho`, `#/phu-ho/phrases`, `#/phu-ho/cards`, `#/phu-ho/quiz`, và tương tự `xe-om`.
 

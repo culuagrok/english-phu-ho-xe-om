@@ -1,645 +1,1180 @@
+/* Chế độ 3D: điều khiển camera, nhập vai, khám phá, lớp chữ nổi trên cảnh. */
 import * as THREE from "./vendor/three.module.min.js";
-import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=1";
-import { WORLD_QUESTS, EXPLORE_ITEMS, resolvePhrase, buildChoices } from "./quests.js?v=1";
+import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=2";
+import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=2";
+import { skyTex } from "./kit.js?v=2";
 
-const stage = document.getElementById("stage");
-const panel = document.getElementById("panel");
-const toast = document.getElementById("toast");
+const $ = (s) => document.querySelector(s);
+const stageEl = $("#stage");
+const panel = $("#panel");
+const bodyEl = $("#panel-body");
+const toastEl = $("#toast");
+const marksEl = $("#marks");
+const bubbleEl = $("#bubble");
+const edgeEl = $("#edge");
+const loaderEl = $("#loader");
+const hintEl = $("#hint");
+const settingsEl = $("#settings");
+const topbar = $(".topbar");
+const collapseBtn = $("#btn-collapse");
 
+/* ---------- Lưu trên máy (khóa ehpxo:v1:3d) ---------- */
+const STORE_KEY = "ehpxo:v1:3d";
+const store = (() => {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    return d && typeof d === "object" && !Array.isArray(d) ? d : {};
+  } catch (e) {
+    return {};
+  }
+})();
+if (!store.jobs || typeof store.jobs !== "object") store.jobs = {};
+function saveStore() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch (e) {}
+}
+function jobStore(id) {
+  const j = store.jobs[id];
+  if (!j || typeof j !== "object") store.jobs[id] = { at: 0, score: 0, best: null };
+  const s = store.jobs[id];
+  if (typeof s.at !== "number") s.at = 0;
+  if (typeof s.score !== "number") s.score = 0;
+  return s;
+}
+
+/* ---------- Tiện ích ---------- */
 let toastTimer = 0;
-function showToast(msg) {
-  toast.textContent = msg;
-  toast.hidden = false;
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    toast.hidden = true;
-  }, 3200);
+function showToast(msg, ms) {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), ms || 3200);
 }
-
 function esc(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function now() {
+  return performance.now() / 1000;
 }
 
-function showWebGLFallback() {
-  const div = document.createElement("div");
-  div.className = "fallback";
-  div.innerHTML =
-    "<h1>Máy chưa hỗ trợ 3D WebGL</h1>" +
-    "<p>Trình duyệt hoặc điện thoại này không mở được WebGL cho bản thử nghiệm 3D. Bạn quay về bản 2D nhẹ để học đầy đủ bài nhé.</p>" +
-    '<p><a class="primary-btn" href="../">Quay về bản 2D nhẹ</a></p>';
-  document.body.appendChild(div);
+function showFallback(title, text) {
+  loaderEl.hidden = false;
+  loaderEl.classList.remove("is-done");
+  loaderEl.innerHTML =
+    '<div class="loader-card"><h1 class="loader-title">' + esc(title) + "</h1><p>" + esc(text) +
+    '</p><p><a class="primary-btn" href="../">Quay về bản 2D nhẹ</a></p></div>';
 }
 
-// Initialize WebGL Renderer safely
+/* ---------- Renderer (Three r170 cần WebGL2) ---------- */
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  const probe = document.createElement("canvas");
+  if (!probe.getContext("webgl2")) throw new Error("no webgl2");
+  renderer = new THREE.WebGLRenderer({ antialias: (window.devicePixelRatio || 1) < 2, powerPreference: "high-performance" });
 } catch (err) {
-  showWebGLFallback();
+  showFallback("Máy chưa mở được 3D", "Trình duyệt hoặc điện thoại này chưa hỗ trợ WebGL2. Bạn học bản 2D nhẹ nhé, đủ bài như nhau.");
   throw err;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-stage.appendChild(renderer.domElement);
+stageEl.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+canvas.setAttribute("aria-hidden", "true");
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 120);
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 220);
 
-function updateCameraProjection() {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  camera.fov = w < h ? 58 : 48;
-  camera.aspect = w / h;
-  if (w < h) {
-    // Shift 3D focal center UP into the open viewport above the bottom panel
-    camera.setViewOffset(w, h, 0, Math.round(h * 0.15), w, h);
-  } else {
-    camera.clearViewOffset();
-  }
-  camera.updateProjectionMatrix();
+const hemi = new THREE.HemisphereLight(0xdbeafe, 0x8b7355, 1.25);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 60;
+sun.shadow.camera.left = -13;
+sun.shadow.camera.right = 13;
+sun.shadow.camera.top = 13;
+sun.shadow.camera.bottom = -13;
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const sunDir = new THREE.Vector3(7, 14, 6);
+
+/* ---------- Chất lượng: Nhẹ / Đẹp, tự hạ khi máy giật ---------- */
+const userQuality = store.quality === "low" || store.quality === "high";
+let quality = userQuality ? store.quality : navigator.deviceMemory && navigator.deviceMemory <= 2 ? "low" : "high";
+const worlds = {};
+function applyQuality() {
+  const low = quality === "low";
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(low ? Math.min(dpr, 1) : Math.min(dpr, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = !low;
+  sun.castShadow = !low;
+  const touch = (o) => {
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true));
+  };
+  scene.traverse(touch);
+  Object.keys(worlds).forEach((k) => worlds[k].root.traverse(touch));
 }
-updateCameraProjection();
+applyQuality();
 
-// Lights
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x8d6e63, 0.9);
-scene.add(hemiLight);
-const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
-sunLight.position.set(7, 13, 8);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 1024;
-sunLight.shadow.mapSize.height = 1024;
-sunLight.shadow.camera.near = 1;
-sunLight.shadow.camera.far = 38;
-sunLight.shadow.camera.left = -10;
-sunLight.shadow.camera.right = 10;
-sunLight.shadow.camera.top = 10;
-sunLight.shadow.camera.bottom = -10;
-scene.add(sunLight);
-
-// 3D Target Beacon (ring + bobbing golden arrow)
+/* ---------- Đèn hiệu mục tiêu + pháo giấy ---------- */
 const beacon = new THREE.Group();
-const beaconRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.45, 0.62, 24),
-  new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
-);
-beaconRing.rotation.x = -Math.PI / 2;
-beaconRing.position.y = 0.04;
-const beaconArrow = new THREE.Mesh(
-  new THREE.ConeGeometry(0.24, 0.52, 6),
-  new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.65 })
-);
-beaconArrow.rotation.x = Math.PI;
-beaconArrow.position.y = 1.65;
-beacon.add(beaconRing, beaconArrow);
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 32), beaconMat);
+ring.rotation.x = -Math.PI / 2;
+const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 32), beaconMat.clone());
+ring2.rotation.x = -Math.PI / 2;
+const arrow = new THREE.Group();
+const arrowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 4), arrowMat);
+cone.rotation.x = Math.PI;
+const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.36, 8), arrowMat);
+shaft.position.y = 0.36;
+arrow.add(cone, shaft);
+arrow.scale.setScalar(0.8);
+beacon.add(ring, ring2, arrow);
+beacon.visible = false;
 scene.add(beacon);
 
-// 3D Celebration Particles
-const particles = [];
-const particleGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
-const particleColors = [0xfacc15, 0x22c55e, 0x38bdf8, 0xf97316, 0xef4444];
-function spawnCelebration(pos) {
-  for (let i = 0; i < 24; i++) {
-    const m = new THREE.Mesh(
-      particleGeo,
-      new THREE.MeshBasicMaterial({ color: particleColors[i % particleColors.length] })
-    );
-    m.position.set(pos[0], pos[1] + 0.4, pos[2]);
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 0.04 + Math.random() * 0.07;
-    m.userData.vel = new THREE.Vector3(Math.cos(angle) * speed, 0.09 + Math.random() * 0.08, Math.sin(angle) * speed);
-    m.userData.life = 1.0;
+const confetti = [];
+const confMats = [0xfacc15, 0x22c55e, 0x38bdf8, 0xf97316, 0xef4444, 0xa855f7].map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+const confGeo = new THREE.PlaneGeometry(0.12, 0.08);
+function celebrate(pos) {
+  for (let i = 0; i < 36; i++) {
+    const m = new THREE.Mesh(confGeo, confMats[i % confMats.length]);
+    m.position.copy(pos).add(new THREE.Vector3(0, 0.4, 0));
+    const a = Math.random() * Math.PI * 2;
+    const s = 1.2 + Math.random() * 2;
+    m.userData.v = new THREE.Vector3(Math.cos(a) * s, 3 + Math.random() * 2.5, Math.sin(a) * s);
+    m.userData.life = 1.6;
+    m.userData.spin = new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0);
     scene.add(m);
-    particles.push(m);
+    confetti.push(m);
   }
 }
 
-// Camera smooth orbit state
-const camLookCur = new THREE.Vector3(0, 1.2, -1);
-const camLookGoal = new THREE.Vector3(0, 1.2, -1);
-const camSphCur = { theta: 0.1, phi: 1.22, radius: 7.2 };
-const camSphGoal = { theta: 0.1, phi: 1.22, radius: 7.2 };
-
-function setCameraGoal(focusArr, posArr) {
-  camLookGoal.set(focusArr[0], focusArr[1], focusArr[2]);
-  const dx = posArr[0] - focusArr[0];
-  const dy = posArr[1] - focusArr[1];
-  const dz = posArr[2] - focusArr[2];
-  const r = Math.max(2.4, Math.sqrt(dx * dx + dy * dy + dz * dz));
-  camSphGoal.radius = r;
-  camSphGoal.theta = Math.atan2(dx, dz);
-  camSphGoal.phi = Math.max(0.45, Math.min(1.42, Math.acos(Math.max(-1, Math.min(1, dy / r)))));
+/* ---------- Âm báo đúng/sai (WebAudio, không tải file) ---------- */
+let actx = null;
+function chime(ok) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    const t0 = actx.currentTime;
+    (ok ? [660, 990] : [196, 165]).forEach((f, i) => {
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = ok ? "sine" : "triangle";
+      o.frequency.value = f;
+      const st = t0 + i * 0.11;
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.exponentialRampToValueAtTime(ok ? 0.18 : 0.12, st + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + 0.26);
+      o.connect(g);
+      g.connect(actx.destination);
+      o.start(st);
+      o.stop(st + 0.3);
+    });
+  } catch (e) {}
+}
+function buzz(ms) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch (e) {}
 }
 
-// App State
+/* ---------- Camera quỹ đạo mượt ---------- */
+const look = new THREE.Vector3(0, 1, -1);
+const lookGoal = new THREE.Vector3(0, 1, -1);
+const sph = { theta: 0.1, phi: 1.1, r: 9 };
+const sphGoal = { theta: 0.1, phi: 1.1, r: 9 };
+const R_MIN = 2.2;
+const R_MAX = 18;
+function setCameraGoal(focus, pos) {
+  lookGoal.copy(focus);
+  const dx = pos.x - focus.x;
+  const dy = pos.y - focus.y;
+  const dz = pos.z - focus.z;
+  const r = Math.max(R_MIN, Math.min(R_MAX, Math.hypot(dx, dy, dz)));
+  sphGoal.r = r;
+  sphGoal.theta = Math.atan2(dx, dz);
+  sphGoal.phi = Math.max(0.35, Math.min(1.45, Math.acos(Math.max(-1, Math.min(1, dy / r)))));
+}
+function snapCamera() {
+  look.copy(lookGoal);
+  sph.theta = sphGoal.theta;
+  sph.phi = sphGoal.phi;
+  sph.r = sphGoal.r;
+}
+
+/* ---------- Vùng trống giữa thanh trên và bảng dưới: camera canh giữa vùng này ---------- */
+const region = { l: 0, t: 0, r: window.innerWidth, b: window.innerHeight, mr: window.innerWidth };
+const sideEl = $(".side");
+const viewOff = { x: 0, y: 0, gx: 0, gy: 0, w: 0, h: 0 };
+const dockRight = window.matchMedia("(orientation: landscape) and (max-height: 540px)");
+function computeRegion() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const tb = topbar.getBoundingClientRect();
+  const pr = panel.getBoundingClientRect();
+  region.l = 0;
+  region.t = tb.bottom;
+  region.r = W;
+  region.b = H;
+  if (dockRight.matches) region.r = pr.left;
+  else region.b = pr.top;
+  region.mr = Math.min(region.r, sideEl.getBoundingClientRect().left - 4);
+  viewOff.gx = W / 2 - (region.l + region.r) / 2;
+  viewOff.gy = H / 2 - (region.t + region.b) / 2;
+}
+function applyViewOffset(force) {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  if (!force && Math.abs(viewOff.x - viewOff.gx) < 0.5 && Math.abs(viewOff.y - viewOff.gy) < 0.5 && viewOff.w === W && viewOff.h === H) return;
+  viewOff.w = W;
+  viewOff.h = H;
+  camera.setViewOffset(W, H, viewOff.x, viewOff.y, W, H);
+  camera.updateProjectionMatrix();
+}
+function onResize() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  camera.aspect = W / H;
+  camera.fov = W < H ? 58 : 46;
+  renderer.setSize(W, H);
+  computeRegion();
+  viewOff.x = viewOff.gx;
+  viewOff.y = viewOff.gy;
+  applyViewOffset(true);
+}
+window.addEventListener("resize", onResize);
+if (window.ResizeObserver) new ResizeObserver(() => computeRegion()).observe(panel);
+
+/* ---------- Trạng thái ---------- */
 const state = {
   jobId: "phu-ho",
-  mode: "quest", // "quest" | "explore"
-  questIndex: 0,
-  phase: "find", // "find" | "choose" | "speak" | "done"
+  mode: "quest",
+  idx: 0,
+  phase: "find",
   choices: [],
-  wrongIdx: -1,
-  exploreSelected: null,
-  activeObjectId: null,
-  npcAction: "wave",
-  driving: false,
-  turnLeft: false,
-  flags: {}
+  wrong: [],
+  score: 0,
+  exploreSel: null,
+  activeId: null,
+  npc: "idle",
+  talker: null,
+  talkUntil: 0,
+  cheerUntil: 0,
+  sunset: false,
+  userOrbit: false,
+  collapsed: false
 };
-
 let world = null;
-
-function focusObject(objectId) {
-  if (!world || !world.interactive[objectId]) return;
-  const entry = world.interactive[objectId];
-  setCameraGoal(entry.focusPos, entry.camPos);
-  beacon.visible = true;
-  beacon.position.set(entry.focusPos[0], 0.18, entry.focusPos[2]);
-  beaconArrow.position.y = Math.max(1.3, entry.focusPos[1] + 0.9);
+function quests() {
+  return WORLD_QUESTS[state.jobId] || [];
+}
+function meta() {
+  return JOB_META[state.jobId];
+}
+function getWorld(id) {
+  if (!worlds[id]) worlds[id] = id === "xe-om" ? buildStreetWorld() : buildConstructionWorld();
+  return worlds[id];
 }
 
-function applyMood(sunset) {
-  if (!world) return;
-  const sky = sunset ? world.skySunset : world.skyDay;
-  scene.background = new THREE.Color(sky);
-  scene.fog = new THREE.Fog(sky, 16, 44);
-  sunLight.color.setHex(sunset ? 0xfdba74 : 0xfffbeb);
-  sunLight.intensity = sunset ? 1.05 : 1.2;
+const tmpV = new THREE.Vector3();
+const tmpV2 = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion();
+function objFocus(id, out) {
+  const e = world && world.interactive[id];
+  if (!e) return null;
+  return e.group.localToWorld(out.copy(e.focus));
 }
-
-function loadWorld(jobId) {
-  if (world) {
-    scene.remove(world.root);
+function focusObject(id) {
+  const e = world && world.interactive[id];
+  if (!e) return;
+  const f = objFocus(id, new THREE.Vector3());
+  const v = e.view.clone();
+  if (e.viewLocal) {
+    e.group.getWorldQuaternion(tmpQ);
+    v.applyQuaternion(tmpQ);
   }
-  state.jobId = jobId;
-  state.questIndex = 0;
-  state.phase = "find";
-  state.exploreSelected = null;
-  state.flags = {};
-  state.driving = false;
-  state.turnLeft = false;
-  if (window.Speech && window.Speech.stop) window.Speech.stop();
-
-  world = jobId === "xe-om" ? buildStreetWorld(THREE) : buildConstructionWorld(THREE);
-  scene.add(world.root);
-  syncHeader();
-  if (state.mode === "quest") {
-    enterQuest(0);
-  } else {
-    enterExplore();
-  }
+  setCameraGoal(f, f.clone().add(v));
+  state.userOrbit = false;
+}
+function overview() {
+  const d = world.defaultView;
+  setCameraGoal(new THREE.Vector3().fromArray(d.focus), new THREE.Vector3().fromArray(d.pos));
+  state.userOrbit = false;
 }
 
-function enterQuest(idx) {
-  const list = WORLD_QUESTS[state.jobId] || [];
-  if (idx >= list.length) {
-    state.phase = "done";
-    state.activeObjectId = null;
-    state.npcAction = "celebrate";
-    state.driving = false;
-    state.turnLeft = false;
-    beacon.visible = false;
-    setCameraGoal(world.defaultCamera.focus, world.defaultCamera.pos);
-    renderPanel();
-    return;
-  }
-  const q = list[idx];
-  state.questIndex = idx;
-  state.phase = "find";
-  state.wrongIdx = -1;
-  state.activeObjectId = q.objectId;
-  state.npcAction = q.npcAction || "idle";
-  state.driving = !!q.driving;
-  state.turnLeft = !!q.turnLeft;
-  applyMood(!!q.sunset);
-  focusObject(q.objectId);
-  renderPanel();
+const skyCache = {};
+function setMood(sunset) {
+  state.sunset = sunset;
+  const s = world.sky[sunset ? "sunset" : "day"];
+  const key = s.join();
+  if (!skyCache[key]) skyCache[key] = skyTex(s[0], s[1]);
+  scene.background = skyCache[key];
+  scene.fog = new THREE.Fog(new THREE.Color(s[1]), world.fog[0], world.fog[1]);
+  sun.color.setHex(sunset ? 0xffb27a : 0xfff4e0);
+  sun.intensity = sunset ? 1.7 : 2.3;
+  hemi.color.setHex(sunset ? 0xffd2b0 : 0xdbeafe);
+  hemi.groundColor.setHex(sunset ? 0x6b4a5a : 0x8b7355);
+  hemi.intensity = sunset ? 1.0 : 1.25;
+  sunDir.set(sunset ? 12 : 7, sunset ? 6 : 14, sunset ? 3 : 6);
+  world.setSunset(sunset);
 }
 
-function enterExplore() {
-  state.activeObjectId = null;
-  state.exploreSelected = null;
-  state.npcAction = "wave";
-  state.driving = false;
-  state.turnLeft = false;
-  applyMood(false);
-  beacon.visible = false;
-  setCameraGoal(world.defaultCamera.focus, world.defaultCamera.pos);
-  renderPanel();
-}
-
-function triggerQuestObject() {
-  const list = WORLD_QUESTS[state.jobId] || [];
-  const q = list[state.questIndex];
-  if (!q) return;
-  const phrase = resolvePhrase(state.jobId, q.phraseId);
-  if (!phrase) return;
-  state.phase = "choose";
-  state.wrongIdx = -1;
-  state.choices = buildChoices(state.jobId, phrase);
-  focusObject(q.objectId);
-  renderPanel();
-}
-
-function syncHeader() {
-  document.querySelectorAll("[data-job]").forEach((btn) => {
-    const on = btn.getAttribute("data-job") === state.jobId;
-    btn.classList.toggle("is-active", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-  });
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    const on = btn.getAttribute("data-mode") === state.mode;
-    btn.classList.toggle("is-active", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-  });
-}
-
-function speakText(text, btnEl) {
+/* ---------- Nói (speechSynthesis qua js/speech.js) ---------- */
+let speechFailShown = false;
+function speak(text, who, btn) {
+  state.talker = who || null;
+  state.talkUntil = now() + Math.max(1.2, text.length * 0.075);
   if (!window.Speech) return;
   window.Speech.speak(
     text,
-    showToast,
-    () => {
-      if (btnEl) btnEl.classList.add("is-speaking");
+    (msg) => {
+      // Báo một lần thôi, khỏi che cảnh mỗi lần bấm.
+      if (speechFailShown && !btn) return;
+      speechFailShown = true;
+      showToast(msg, 4200);
     },
-    () => {
-      if (btnEl) btnEl.classList.remove("is-speaking");
-    }
+    () => btn && btn.classList.add("is-speaking"),
+    () => btn && btn.classList.remove("is-speaking")
+  );
+}
+function stopSpeech() {
+  if (window.Speech && window.Speech.stop) window.Speech.stop();
+  state.talkUntil = 0;
+}
+
+/* ---------- Nạp cảnh ---------- */
+const FINAL = (job) => JOB_META[job].finalStage;
+function stageAt(i) {
+  const list = quests();
+  return list[i] ? list[i].stage : FINAL(state.jobId);
+}
+
+function loadWorld(jobId) {
+  if (world) scene.remove(world.root);
+  stopSpeech();
+  state.jobId = jobId;
+  store.lastJob = jobId;
+  saveStore();
+  world = getWorld(jobId);
+  scene.add(world.root);
+  buildMarks();
+  syncHeader();
+  try {
+    history.replaceState(null, "", "#" + jobId);
+  } catch (e) {}
+  const js = jobStore(jobId);
+  state.score = js.score;
+  if (state.mode === "quest") enterQuest(Math.max(0, Math.min(quests().length, js.at)), false);
+  else enterExplore();
+  snapCamera();
+}
+
+function enterQuest(i, animate) {
+  const list = quests();
+  const js = jobStore(state.jobId);
+  state.idx = i;
+  js.at = i;
+  state.wrong = [];
+  state.talker = null;
+  state.exploreSel = null;
+  if (i >= list.length) {
+    state.phase = "done";
+    state.activeId = null;
+    state.npc = "cheer";
+    state.cheerUntil = now() + 3;
+    world.setStage(FINAL(state.jobId), animate);
+    setMood(!!(list[list.length - 1] && list[list.length - 1].sunset));
+    js.best = Math.max(js.best || 0, state.score);
+    saveStore();
+    overview();
+    renderPanel(true);
+    return;
+  }
+  saveStore();
+  const q = list[i];
+  state.phase = "find";
+  state.activeId = q.objectId;
+  state.npc = q.npc || "idle";
+  world.setStage(q.stage, animate);
+  if (!animate) world.walkTo(i > 0 ? list[i - 1].objectId : null, true);
+  setMood(!!q.sunset);
+  focusObject(q.objectId);
+  renderPanel(true);
+}
+
+function enterExplore() {
+  state.activeId = null;
+  state.exploreSel = null;
+  state.npc = "idle";
+  state.talker = null;
+  const at = state.phase === "done" ? quests().length : state.idx;
+  world.setStage(stageAt(at), false);
+  setMood(false);
+  overview();
+  renderPanel(true);
+}
+
+function openQuestObject() {
+  const q = quests()[state.idx];
+  if (!q || state.phase !== "find") return;
+  const phrase = resolvePhrase(state.jobId, q.phraseId);
+  if (!phrase) return;
+  state.phase = "choose";
+  state.wrong = [];
+  state.choices = buildChoices(state.jobId, phrase);
+  world.walkTo(q.objectId, false);
+  focusObject(q.objectId);
+  renderPanel(true);
+  if (q.type === "hear") setTimeout(() => speak(phrase.en, q.speaker, bodyEl.querySelector("[data-speak]")), 350);
+}
+
+function answer(i) {
+  const list = quests();
+  const q = list[state.idx];
+  const chosen = state.choices[i];
+  if (!q || !chosen || state.phase !== "choose" || state.wrong.includes(i)) return;
+  if (chosen.id === q.phraseId) {
+    const js = jobStore(state.jobId);
+    if (!state.wrong.length) state.score += 1;
+    js.score = state.score;
+    js.at = state.idx + 1;
+    saveStore();
+    state.phase = "result";
+    state.cheerUntil = now() + 1.8;
+    if (q.npc === "point") state.npc = "idle";
+    chime(true);
+    buzz(25);
+    const f = objFocus(q.objectId, new THREE.Vector3());
+    if (f) celebrate(f);
+    world.setStage(stageAt(state.idx + 1), true);
+    renderPanel(true);
+    const who = q.type === "hear" ? q.speaker : "player";
+    setTimeout(() => speak(chosen.en, who, bodyEl.querySelector("[data-speak]")), 320);
+  } else {
+    state.wrong.push(i);
+    chime(false);
+    buzz([40, 40, 40]);
+    renderPanel(false);
+  }
+}
+
+function selectExplore(id) {
+  const item = (EXPLORE_ITEMS[state.jobId] || {})[id];
+  if (!item) return;
+  state.exploreSel = id;
+  state.activeId = id;
+  world.walkTo(id, false);
+  focusObject(id);
+  renderPanel(false);
+  const p = resolvePhrase(state.jobId, item.phraseId);
+  if (p) speak(p.en, "player", bodyEl.querySelector("[data-speak]"));
+}
+
+/* ---------- Bảng dưới ---------- */
+function syncHeader() {
+  document.querySelectorAll("[data-job]").forEach((b) => {
+    const on = b.getAttribute("data-job") === state.jobId;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.querySelectorAll("[data-mode]").forEach((b) => {
+    const on = b.getAttribute("data-mode") === state.mode;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.body.classList.toggle("job-xo", state.jobId === "xe-om");
+}
+
+function progressHTML() {
+  const list = quests();
+  const cur = state.phase === "done" ? list.length : state.idx;
+  const q = list[state.idx];
+  let dots = "";
+  list.forEach((_, i) => {
+    const done = i < cur || (i === cur && state.phase === "result");
+    dots += '<li class="' + (done ? "is-done" : i === cur ? "is-cur" : "") + '"></li>';
+  });
+  const label = state.phase === "done" ? "Xong " + list.length + "/" + list.length + " cảnh" : "Cảnh " + (cur + 1) + "/" + list.length + (q ? " · " + esc(q.title) : "");
+  return '<div class="progress"><span class="progress-text">' + label + '</span><ol class="dots" aria-hidden="true">' + dots + "</ol></div>";
+}
+
+function phraseBlock(p) {
+  return (
+    '<p class="en-big" lang="en">' + esc(p.en) + "</p>" +
+    '<p class="vi-text">' + esc(p.vi) + "</p>" +
+    '<p class="say-box"><b>Đọc:</b> <span lang="vi">' + esc(p.say) + "</span></p>"
   );
 }
 
-function renderPanel() {
-  const jobCls = state.jobId === "xe-om" ? "is-xo" : "is-ph";
-  const jobTitle = state.jobId === "xe-om" ? "Xe ôm 3D" : "Phụ hồ 3D";
+function chipsHTML() {
+  const items = EXPLORE_ITEMS[state.jobId] || {};
+  let h = '<div class="chips" role="group" aria-label="Chọn đồ vật">';
+  Object.keys(items).forEach((k) => {
+    h += '<button type="button" class="chip' + (state.exploreSel === k ? " is-active" : "") + '" data-explore="' + esc(k) + '" aria-pressed="' + (state.exploreSel === k) + '">' + esc(items[k].vi) + "</button>";
+  });
+  return h + "</div>";
+}
+
+function renderPanel(moveFocus) {
+  const hadFocus = panel.contains(document.activeElement);
+  syncHeader();
+  let h = "";
+  const names = meta().names;
 
   if (state.mode === "explore") {
     const items = EXPLORE_ITEMS[state.jobId] || {};
-    const sel = state.exploreSelected ? items[state.exploreSelected] : null;
-    const phrase = sel ? resolvePhrase(state.jobId, sel.phraseId) : null;
-    let html =
-      '<div class="badge-row"><span class="badge ' +
-      jobCls +
-      '">' +
-      jobTitle +
-      ' · Khám phá</span><span class="step-meta">Xoay 360° & chạm vật</span></div>';
-
-    if (sel && phrase) {
-      html +=
-        '<p class="prompt">' +
-        esc(sel.title) +
-        '</p><p class="en-big" lang="en">' +
-        esc(phrase.en) +
-        '</p><p class="vi-text">' +
-        esc(phrase.vi) +
-        '</p><p class="say-box"><b>Đọc</b> <span lang="vi">' +
-        esc(phrase.say) +
-        '</span></p><button type="button" class="primary-btn" data-speak="' +
-        esc(phrase.en) +
-        '">🔊 Nghe câu này</button>';
+    const sel = state.exploreSel ? items[state.exploreSel] : null;
+    const p = sel ? resolvePhrase(state.jobId, sel.phraseId) : null;
+    if (sel && p) {
+      h +=
+        '<p class="obj-title" tabindex="-1" data-focus>🔍 ' + esc(sel.vi) + (sel.en ? ' <span class="obj-en" lang="en">' + esc(sel.en) + "</span>" : "") + "</p>" +
+        phraseBlock(p) +
+        '<button type="button" class="primary-btn" data-speak="' + esc(p.en) + '">🔊 Nghe câu này</button>';
     } else {
-      html +=
-        '<p class="prompt">Kéo màn hình để xoay cảnh 3D. Chạm trực tiếp vào đồ vật trong cảnh (hoặc bấm nút bên dưới) để học câu giao tiếp!</p>';
+      h += '<p class="prompt" tabindex="-1" data-focus>Chạm vào người hoặc đồ vật có nhãn trong cảnh để học câu nói. Kéo để xoay, chụm 2 ngón để phóng to.</p>';
     }
-
-    html += '<div class="explore-chips">';
-    Object.keys(items).forEach((key) => {
-      html +=
-        '<button type="button" class="explore-chip' +
-        (state.exploreSelected === key ? " is-active" : "") +
-        '" data-explore="' +
-        esc(key) +
-        '">' +
-        esc(items[key].title.split(" (")[0]) +
-        "</button>";
-    });
-    html += "</div>";
-    panel.innerHTML = html;
-    return;
+    h += chipsHTML();
+  } else if (state.phase === "done") {
+    const list = quests();
+    const n = list.length;
+    const stars = state.score >= n * 0.9 ? 3 : state.score >= n * 0.6 ? 2 : 1;
+    const other = state.jobId === "xe-om" ? "phu-ho" : "xe-om";
+    h +=
+      progressHTML() +
+      '<p class="done-title" tabindex="-1" data-focus>🎉 ' + esc(meta().doneTitle) + "</p>" +
+      '<p class="stars" role="img" aria-label="' + stars + ' trên 3 sao">' + "★".repeat(stars) + '<span class="star-off">' + "★".repeat(3 - stars) + "</span></p>" +
+      '<p class="prompt">Bạn nhập vai xong ' + n + " cảnh. Đúng ngay lần đầu: <b>" + state.score + "/" + n + "</b>.</p>" +
+      '<div class="btn-row"><button type="button" class="secondary-btn" data-restart>↺ Chơi lại</button>' +
+      '<button type="button" class="primary-btn" data-switch-job="' + other + '">Thử ' + esc(JOB_META[other].title) + " 3D</button></div>" +
+      '<a class="link-btn" href="../#/' + state.jobId + '/phrases">Học thêm câu ở bản 2D →</a>';
+  } else {
+    const q = quests()[state.idx];
+    const p = resolvePhrase(state.jobId, q.phraseId);
+    if (!p) return;
+    h += progressHTML();
+    if (state.phase === "find") {
+      h +=
+        '<p class="prompt" tabindex="-1" data-focus>' + esc(q.prompt) + "</p>" +
+        '<button type="button" class="secondary-btn" data-open-target>👆 Bấm vào ' + esc(q.objectName) + "</button>";
+    } else if (state.phase === "choose") {
+      if (q.type === "hear") {
+        h +=
+          '<p class="who" tabindex="-1" data-focus>👂 <b>' + esc(names[q.speaker] || "Họ") + "</b> nói:</p>" +
+          '<div class="hear-row"><p class="en-big" lang="en">' + esc(p.en) + '</p><button type="button" class="icon-btn" data-speak="' + esc(p.en) + '" data-who="' + esc(q.speaker) + '" aria-label="Nghe lại">🔊</button></div>' +
+          '<p class="ask">Nghĩa là gì? Chọn 1:</p>';
+      } else {
+        h +=
+          '<p class="prompt" tabindex="-1" data-focus>Bạn muốn nói: <strong>“' + esc(p.vi) + '”</strong></p>' +
+          '<p class="ask">Chọn câu tiếng Anh đúng:</p>';
+      }
+      h += '<div class="choices">';
+      state.choices.forEach((opt, i) => {
+        const bad = state.wrong.includes(i);
+        const text = q.type === "hear" ? opt.vi : opt.en;
+        h +=
+          '<button type="button" class="choice-btn' + (bad ? " is-wrong" : "") + '" data-qopt="' + i + '"' +
+          (q.type === "hear" ? "" : ' lang="en"') + (bad ? ' aria-disabled="true"' : "") + ">" +
+          '<span class="choice-mark" aria-hidden="true">' + (bad ? "✗" : i + 1) + "</span>" +
+          '<span class="choice-text">' + esc(text) +
+          (bad ? '<span class="choice-note" lang="vi">' + (q.type === "hear" ? "Sai rồi" : "= " + esc(opt.vi)) + "</span>" : "") +
+          "</span></button>";
+      });
+      h += "</div>";
+    } else if (state.phase === "result") {
+      const who = q.type === "hear" ? names[q.speaker] + " nói" : "Bạn nói";
+      const last = state.idx + 1 >= quests().length;
+      h +=
+        '<p class="good" tabindex="-1" data-focus>✓ Đúng rồi! <span>' + esc(who) + ":</span></p>" +
+        phraseBlock(p) +
+        '<div class="btn-row"><button type="button" class="secondary-btn" data-speak="' + esc(p.en) + '" data-who="' + esc(q.type === "hear" ? q.speaker : "player") + '">🔊 Nghe lại</button>' +
+        '<button type="button" class="primary-btn" data-next>' + (last ? "Xong ✓" : "Cảnh tiếp →") + "</button></div>";
+    }
   }
-
-  // Quest Mode
-  const list = WORLD_QUESTS[state.jobId] || [];
-  if (state.phase === "done") {
-    const otherJob = state.jobId === "xe-om" ? "phu-ho" : "xe-om";
-    const otherLabel = otherJob === "xe-om" ? "Thử Xe ôm 3D" : "Thử Phụ hồ 3D";
-    panel.innerHTML =
-      '<div class="badge-row"><span class="badge ' +
-      jobCls +
-      '">Hoàn thành ' +
-      list.length +
-      "/" +
-      list.length +
-      ' tình huống!</span></div>' +
-      '<p class="prompt">Tuyệt vời! Bạn đã nhập vai xong toàn bộ cảnh 3D của nghề ' +
-      (state.jobId === "xe-om" ? "Xe ôm" : "Phụ hồ") +
-      ".</p>" +
-      '<div class="btn-row">' +
-      '<button type="button" class="secondary-btn" data-restart>Chơi lại</button>' +
-      '<button type="button" class="primary-btn" data-switch-job="' +
-      otherJob +
-      '">' +
-      otherLabel +
-      "</button></div>";
-    return;
+  bodyEl.innerHTML = h;
+  updateMarkTexts();
+  if (moveFocus && hadFocus && !panel.contains(document.activeElement)) {
+    const f = bodyEl.querySelector("[data-focus]");
+    if (f) f.focus({ preventScroll: true });
   }
-
-  const q = list[state.questIndex];
-  const phrase = resolvePhrase(state.jobId, q.phraseId);
-  if (!phrase) return;
-
-  let html =
-    '<div class="badge-row"><span class="badge ' +
-    jobCls +
-    '">' +
-    esc(q.speaker) +
-    '</span><span class="step-meta">Cảnh ' +
-    (state.questIndex + 1) +
-    " / " +
-    list.length +
-    "</span></div>";
-
-  if (state.phase === "find") {
-    html +=
-      '<p class="prompt">' +
-      esc(q.prompt) +
-      '</p><button type="button" class="secondary-btn" data-hit-target>👉 Chạm vào ' +
-      esc(q.objectName) +
-      "</button>";
-  } else if (state.phase === "choose") {
-    html +=
-      '<p class="prompt">Bạn muốn nói: <strong>“' +
-      esc(phrase.vi) +
-      '”</strong> — chọn câu tiếng Anh đúng:</p><div class="choices">';
-    state.choices.forEach((opt, i) => {
-      const cls = "choice-btn" + (state.wrongIdx === i ? " is-wrong" : "");
-      html +=
-        '<button type="button" class="' +
-        cls +
-        '" data-qopt="' +
-        i +
-        '" lang="en">' +
-        (i + 1) +
-        ". " +
-        esc(opt.en) +
-        "</button>";
-    });
-    html += "</div>";
-  } else if (state.phase === "speak") {
-    html +=
-      '<p class="en-big" lang="en">' +
-      esc(phrase.en) +
-      '</p><p class="vi-text">✓ ' +
-      esc(phrase.vi) +
-      '</p><p class="say-box"><b>Đọc</b> <span lang="vi">' +
-      esc(phrase.say) +
-      '</span></p><div class="btn-row">' +
-      '<button type="button" class="secondary-btn" data-speak="' +
-      esc(phrase.en) +
-      '">🔊 Nghe</button>' +
-      '<button type="button" class="primary-btn" data-next-quest>' +
-      (state.questIndex + 1 >= list.length ? "Hoàn thành ✓" : "Cảnh tiếp →") +
-      "</button></div>";
-  }
-
-  panel.innerHTML = html;
+  bodyEl.scrollTop = 0;
+  computeRegion();
 }
 
-// Raycasting (tap 3D objects) + Drag to orbit
+/* ---------- Nhãn nổi trên vật + mũi tên chỉ hướng + bong bóng thoại ---------- */
+let marks = {};
+function buildMarks() {
+  marksEl.textContent = "";
+  marks = {};
+  const items = EXPLORE_ITEMS[state.jobId] || {};
+  Object.keys(items).forEach((id) => {
+    if (!world.interactive[id]) return;
+    const el = document.createElement("div");
+    el.className = "mark";
+    el.innerHTML = '<span class="mark-pin" aria-hidden="true"></span><span class="mark-text"></span>';
+    el.hidden = true;
+    marksEl.appendChild(el);
+    marks[id] = { el, text: el.querySelector(".mark-text"), w: 0, h: 0, shown: false, x: 0, y: 0 };
+  });
+  updateMarkTexts();
+}
+function updateMarkTexts() {
+  const items = EXPLORE_ITEMS[state.jobId] || {};
+  const q = state.mode === "quest" ? quests()[state.idx] : null;
+  Object.keys(marks).forEach((id) => {
+    const m = marks[id];
+    const isTarget = q && q.objectId === id && state.phase === "find";
+    const txt = isTarget ? q.objectName : items[id].vi;
+    if (m.text.textContent !== txt) {
+      m.text.textContent = txt;
+      m.w = 0;
+    }
+    m.el.classList.toggle("is-target", !!isTarget);
+    m.el.classList.toggle("is-sel", state.mode === "explore" && state.exploreSel === id);
+  });
+}
+
+function project(v) {
+  tmpV2.copy(v).project(camera);
+  const behind = tmpV2.z > 1;
+  return {
+    x: ((tmpV2.x + 1) / 2) * window.innerWidth,
+    y: ((1 - tmpV2.y) / 2) * window.innerHeight,
+    behind
+  };
+}
+
+const placed = [];
+function updateOverlays() {
+  const W = window.innerWidth;
+  placed.length = 0;
+  const q = state.mode === "quest" ? quests()[state.idx] : null;
+  const showAll = state.mode === "explore";
+  const order = Object.keys(marks).map((id) => {
+    const f = objFocus(id, new THREE.Vector3());
+    const d = f ? f.distanceTo(camera.position) : 999;
+    let pr = d;
+    if (q && q.objectId === id) pr = -2;
+    if (state.exploreSel === id) pr = -1;
+    return { id, f, pr };
+  });
+  order.sort((a, b) => a.pr - b.pr);
+  order.forEach(({ id, f }) => {
+    const m = marks[id];
+    let show = !!f && (showAll || (q && q.objectId === id && state.phase === "find"));
+    let sx = 0;
+    let sy = 0;
+    if (show) {
+      f.y += 0.45;
+      const p = project(f);
+      sx = p.x;
+      sy = p.y;
+      if (p.behind || sx < region.l || sx > region.r || sy < region.t + 10 || sy > region.b) show = false;
+    }
+    if (show) {
+      if (!m.shown) {
+        m.el.hidden = false;
+        m.shown = true;
+      }
+      if (!m.w) {
+        m.w = m.el.offsetWidth;
+        m.h = m.el.offsetHeight;
+      }
+      if (sx > region.mr + 10) show = false;
+      const x = Math.max(region.l + 4, Math.min(region.mr - m.w, sx - m.w / 2));
+      const y = Math.max(region.t + 4, sy - m.h);
+      const box = { x, y, w: m.w, h: m.h };
+      if (!show) {
+        /* bị nút bên phải che */
+      } else if (placed.some((b) => x < b.x + b.w && x + m.w > b.x && y < b.y + b.h && y + m.h > b.y)) show = false;
+      else {
+        placed.push(box);
+        m.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+      }
+    }
+    if (!show && m.shown) {
+      m.el.hidden = true;
+      m.shown = false;
+    }
+  });
+
+  // Mũi tên chỉ hướng khi mục tiêu ngoài khung nhìn
+  let edgeShow = false;
+  if (q && (state.phase === "find" || state.phase === "choose")) {
+    const f = objFocus(q.objectId, tmpV);
+    if (f) {
+      const p = project(f);
+      const inside = !p.behind && p.x > region.l + 20 && p.x < region.r - 20 && p.y > region.t + 20 && p.y < region.b - 20;
+      if (!inside) {
+        const cx = (region.l + region.r) / 2;
+        const cy = (region.t + region.b) / 2;
+        let dx = p.x - cx;
+        let dy = p.y - cy;
+        if (p.behind) {
+          dx = -dx;
+          dy = -dy;
+        }
+        const a = Math.atan2(dy, dx);
+        const rx = (region.r - region.l) / 2 - 40;
+        const ry = (region.b - region.t) / 2 - 40;
+        const k = 1 / Math.max(Math.abs(Math.cos(a)) / rx, Math.abs(Math.sin(a)) / ry);
+        edgeEl.style.transform = "translate(" + Math.round(cx + Math.cos(a) * k - 28) + "px," + Math.round(cy + Math.sin(a) * k - 28) + "px)";
+        edgeEl.firstElementChild.style.transform = "rotate(" + a + "rad)";
+        edgeShow = true;
+      }
+    }
+  }
+  if (edgeEl.hidden === edgeShow) edgeEl.hidden = !edgeShow;
+
+  // Bong bóng thoại
+  let who = null;
+  let text = "";
+  if (state.mode === "quest" && q) {
+    const p = resolvePhrase(state.jobId, q.phraseId);
+    if (state.phase === "choose" && q.type === "hear") {
+      who = q.speaker;
+      text = p.en;
+    } else if (state.phase === "result") {
+      who = q.type === "hear" ? q.speaker : "player";
+      text = p.en;
+    }
+  } else if (state.mode === "explore" && state.exploreSel) {
+    const it = EXPLORE_ITEMS[state.jobId][state.exploreSel];
+    const p = it && resolvePhrase(state.jobId, it.phraseId);
+    if (p) {
+      who = "player";
+      text = p.en;
+    }
+  }
+  const sp = who && world.speakers[who];
+  let bShow = false;
+  if (sp) {
+    sp.head.getWorldPosition(tmpV);
+    tmpV.y += 0.5;
+    const p = project(tmpV);
+    if (!p.behind && p.x > -40 && p.x < W + 40 && p.y > region.t - 40 && p.y < region.b + 40) {
+      if (bubbleEl.dataset.text !== text) {
+        bubbleEl.dataset.text = text;
+        bubbleEl.querySelector(".bubble-who").textContent = meta().names[who] || "";
+        bubbleEl.querySelector(".bubble-text").textContent = text;
+        bubbleEl.hidden = false;
+        bubbleEl.dataset.w = bubbleEl.offsetWidth;
+        bubbleEl.dataset.h = bubbleEl.offsetHeight;
+      }
+      const bw = +bubbleEl.dataset.w || 200;
+      const bh = +bubbleEl.dataset.h || 60;
+      const x = Math.max(8, Math.min(W - bw - 8, p.x - bw / 2));
+      const y = Math.max(region.t + 6, Math.min(region.b - bh - 6, p.y - bh - 10));
+      bubbleEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+      bubbleEl.style.setProperty("--tail", Math.round(Math.max(18, Math.min(bw - 18, p.x - x))) + "px");
+      bShow = true;
+    }
+  }
+  if (!bShow && !bubbleEl.hidden) {
+    bubbleEl.hidden = true;
+    bubbleEl.dataset.text = "";
+  } else if (bShow && bubbleEl.hidden) bubbleEl.hidden = false;
+}
+
+/* ---------- Chạm & kéo camera ---------- */
 const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-let dragging = false;
-let downX = 0;
-let downY = 0;
+const ndc = new THREE.Vector2();
+const pointers = new Map();
+let moved = 0;
+let pinchD = 0;
 let lastX = 0;
 let lastY = 0;
-let moved = 0;
-
-function onPointerDown(e) {
-  dragging = true;
-  moved = 0;
-  downX = lastX = e.clientX;
-  downY = lastY = e.clientY;
+let velT = 0;
+let velP = 0;
+function pdist() {
+  const [a, b] = [...pointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1;
 }
-
-function onPointerMove(e) {
-  if (!dragging) return;
-  const dx = e.clientX - lastX;
-  const dy = e.clientY - lastY;
-  moved += Math.abs(dx) + Math.abs(dy);
-  lastX = e.clientX;
-  lastY = e.clientY;
-  camSphGoal.theta -= dx * 0.008;
-  camSphGoal.phi = Math.max(0.42, Math.min(1.42, camSphGoal.phi - dy * 0.006));
+function shown(o) {
+  for (let p = o.parent; p; p = p.parent) if (!p.visible) return false;
+  return true;
 }
-
-function onPointerUp(e) {
-  if (!dragging) return;
-  dragging = false;
-  if (moved > 12 || !world) return;
-
-  const rect = renderer.domElement.getBoundingClientRect();
-  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(world.hitboxes, false);
-  if (!hits.length) return;
-  const hitId = hits[0].object.userData.objectId;
-  if (!hitId) return;
-
-  if (state.mode === "explore") {
-    state.exploreSelected = hitId;
-    state.activeObjectId = hitId;
-    focusObject(hitId);
-    renderPanel();
-    const item = EXPLORE_ITEMS[state.jobId] && EXPLORE_ITEMS[state.jobId][hitId];
-    const p = item ? resolvePhrase(state.jobId, item.phraseId) : null;
-    if (p) speakText(p.en, null);
+canvas.addEventListener("pointerdown", (e) => {
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch (err) {}
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    moved = 0;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    velT = 0;
+    velP = 0;
+  } else if (pointers.size === 2) {
+    pinchD = pdist();
+    moved = 999;
+  }
+  hideHint();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size >= 2) {
+    const d = pdist();
+    sphGoal.r = Math.max(R_MIN, Math.min(R_MAX, (sphGoal.r * pinchD) / d));
+    pinchD = d;
     return;
   }
-
-  // Quest mode tap
-  const q = (WORLD_QUESTS[state.jobId] || [])[state.questIndex];
-  if (!q) return;
-  if (state.phase === "find") {
-    if (hitId === q.objectId) {
-      triggerQuestObject();
-    } else {
-      const info = EXPLORE_ITEMS[state.jobId] && EXPLORE_ITEMS[state.jobId][hitId];
-      showToast("Đó là " + (info ? info.title.split(" (")[0] : hitId) + ". Hãy tìm " + q.objectName + " có mũi tên vàng!");
-    }
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (moved < 6) return;
+  velT = -dx * 0.008;
+  velP = -dy * 0.006;
+  sphGoal.theta += velT;
+  sphGoal.phi = Math.max(0.35, Math.min(1.45, sphGoal.phi + velP));
+  state.userOrbit = true;
+});
+function endPointer(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0 && moved < 10 && e.type === "pointerup") tap(e.clientX, e.clientY);
+  if (pointers.size === 1) {
+    const [p] = [...pointers.values()];
+    lastX = p.x;
+    lastY = p.y;
   }
 }
-
-renderer.domElement.addEventListener("pointerdown", onPointerDown);
-window.addEventListener("pointermove", onPointerMove);
-window.addEventListener("pointerup", onPointerUp);
-renderer.domElement.addEventListener(
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    camSphGoal.radius = Math.max(2.6, Math.min(12, camSphGoal.radius + e.deltaY * 0.004));
+    sphGoal.r = Math.max(R_MIN, Math.min(R_MAX, sphGoal.r * (1 + e.deltaY * 0.001)));
   },
   { passive: false }
 );
 
-// HUD & Panel events
-document.addEventListener("click", (e) => {
-  const t = e.target && e.target.closest ? e.target : e.target.parentElement;
-  if (!t || !t.closest) return;
-
-  const jobBtn = t.closest("[data-job]");
-  if (jobBtn) {
-    loadWorld(jobBtn.getAttribute("data-job"));
+function tap(cx, cy) {
+  if (!world) return;
+  ndc.x = (cx / window.innerWidth) * 2 - 1;
+  ndc.y = -(cy / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(world.hitboxes, false).filter((h) => shown(h.object));
+  if (!hits.length) return;
+  const ids = hits.map((h) => h.object.userData.objectId);
+  if (state.mode === "explore") {
+    selectExplore(ids[0]);
     return;
   }
+  const q = quests()[state.idx];
+  if (!q || state.phase !== "find") return;
+  if (ids.includes(q.objectId)) {
+    openQuestObject();
+  } else {
+    const it = (EXPLORE_ITEMS[state.jobId] || {})[ids[0]];
+    showToast("Đó là " + (it ? it.vi : "chỗ khác") + ". Tìm " + q.objectName + " có mũi tên vàng nhé!");
+    buzz(30);
+  }
+}
 
-  const modeBtn = t.closest("[data-mode]");
-  if (modeBtn) {
-    state.mode = modeBtn.getAttribute("data-mode");
-    syncHeader();
-    if (state.mode === "quest") enterQuest(state.questIndex);
+/* ---------- Gợi ý lần đầu ---------- */
+let hintTimer = 0;
+function showHint() {
+  if (store.hinted) return;
+  hintEl.hidden = false;
+  hintTimer = setTimeout(hideHint, 7000);
+}
+function hideHint() {
+  if (hintEl.hidden) return;
+  hintEl.hidden = true;
+  clearTimeout(hintTimer);
+  store.hinted = true;
+  saveStore();
+}
+
+/* ---------- Cài đặt ---------- */
+let lastFocus = null;
+function syncSettings() {
+  const rate = window.Speech && window.Speech.getRate ? window.Speech.getRate() : 0.85;
+  settingsEl.querySelectorAll("[data-rate]").forEach((b) => {
+    const on = Number(b.getAttribute("data-rate")) === rate;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  settingsEl.querySelectorAll("[data-quality]").forEach((b) => {
+    const on = b.getAttribute("data-quality") === quality;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function openSettings() {
+  lastFocus = document.activeElement;
+  syncSettings();
+  settingsEl.hidden = false;
+  settingsEl.querySelector("h2").focus();
+}
+function closeSettings() {
+  settingsEl.hidden = true;
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+
+/* ---------- Bấm nút ---------- */
+document.addEventListener("click", (e) => {
+  const t = e.target && e.target.closest ? e.target : null;
+  if (!t) return;
+  const jb = t.closest("[data-job]");
+  if (jb) {
+    if (jb.getAttribute("data-job") !== state.jobId) loadWorld(jb.getAttribute("data-job"));
+    return;
+  }
+  const mb = t.closest("[data-mode]");
+  if (mb) {
+    const m = mb.getAttribute("data-mode");
+    if (m === state.mode) return;
+    stopSpeech();
+    state.mode = m;
+    if (m === "quest") enterQuest(jobStore(state.jobId).at, false);
     else enterExplore();
     return;
   }
-
-  if (t.closest("#btn-refocus")) {
-    if (state.activeObjectId && world && world.interactive[state.activeObjectId]) {
-      focusObject(state.activeObjectId);
-    } else if (world) {
-      setCameraGoal(world.defaultCamera.focus, world.defaultCamera.pos);
-    }
+  if (t.closest("#btn-collapse")) {
+    state.collapsed = !state.collapsed;
+    panel.classList.toggle("is-collapsed", state.collapsed);
+    collapseBtn.setAttribute("aria-expanded", state.collapsed ? "false" : "true");
+    collapseBtn.setAttribute("aria-label", state.collapsed ? "Mở bảng" : "Thu gọn bảng");
+    computeRegion();
     return;
   }
-
-  if (t.closest("#btn-overview") && world) {
-    setCameraGoal(world.defaultCamera.focus, world.defaultCamera.pos);
+  if (t.closest("#btn-target") || t.closest("#edge")) {
+    if (state.activeId && world.interactive[state.activeId]) focusObject(state.activeId);
+    else overview();
     return;
   }
-
-  if (t.closest("[data-hit-target]")) {
-    triggerQuestObject();
+  if (t.closest("#btn-overview")) {
+    overview();
     return;
   }
-
-  const optBtn = t.closest("[data-qopt]");
-  if (optBtn && state.phase === "choose") {
-    const idx = Number(optBtn.getAttribute("data-qopt"));
-    const q = (WORLD_QUESTS[state.jobId] || [])[state.questIndex];
-    const chosen = state.choices[idx];
-    if (!q || !chosen) return;
-    if (chosen.id === q.phraseId) {
-      state.phase = "speak";
-      state.npcAction = "celebrate";
-      if (q.onCompleteFlag) state.flags[q.onCompleteFlag] = true;
-      const entry = world.interactive[q.objectId];
-      if (entry) spawnCelebration(entry.focusPos);
-      renderPanel();
-      speakText(chosen.en, panel.querySelector("[data-speak]"));
-    } else {
-      state.wrongIdx = idx;
-      renderPanel();
-      showToast("Chưa đúng câu đó, bạn chọn lại nhé!");
-    }
+  if (t.closest("#btn-zoom-in")) {
+    sphGoal.r = Math.max(R_MIN, sphGoal.r * 0.78);
     return;
   }
-
-  if (t.closest("[data-next-quest]")) {
-    if (window.Speech && window.Speech.stop) window.Speech.stop();
-    enterQuest(state.questIndex + 1);
+  if (t.closest("#btn-zoom-out")) {
+    sphGoal.r = Math.min(R_MAX, sphGoal.r * 1.28);
     return;
   }
-
-  const speakEl = t.closest("[data-speak]");
-  if (speakEl) {
-    speakText(speakEl.getAttribute("data-speak"), speakEl);
+  if (t.closest("#btn-settings")) {
+    openSettings();
     return;
   }
-
-  const expBtn = t.closest("[data-explore]");
-  if (expBtn) {
-    const id = expBtn.getAttribute("data-explore");
-    state.exploreSelected = id;
-    state.activeObjectId = id;
-    focusObject(id);
-    renderPanel();
-    const item = EXPLORE_ITEMS[state.jobId] && EXPLORE_ITEMS[state.jobId][id];
-    const p = item ? resolvePhrase(state.jobId, item.phraseId) : null;
-    if (p) speakText(p.en, panel.querySelector("[data-speak]"));
+  if (t.closest("[data-close-settings]") || t === settingsEl) {
+    closeSettings();
     return;
   }
-
+  const rb = t.closest("[data-rate]");
+  if (rb && window.Speech && window.Speech.setRate) {
+    window.Speech.setRate(Number(rb.getAttribute("data-rate")));
+    syncSettings();
+    return;
+  }
+  const qb = t.closest("[data-quality]");
+  if (qb) {
+    quality = qb.getAttribute("data-quality") === "low" ? "low" : "high";
+    store.quality = quality;
+    saveStore();
+    applyQuality();
+    syncSettings();
+    return;
+  }
+  if (t.closest("[data-reset]")) {
+    const js = jobStore(state.jobId);
+    js.at = 0;
+    js.score = 0;
+    saveStore();
+    closeSettings();
+    state.mode = "quest";
+    state.score = 0;
+    enterQuest(0, false);
+    snapCamera();
+    showToast("Đã chơi lại " + meta().title + " từ cảnh 1.");
+    return;
+  }
+  if (t.closest("[data-open-target]")) {
+    openQuestObject();
+    return;
+  }
+  const ob = t.closest("[data-qopt]");
+  if (ob) {
+    answer(Number(ob.getAttribute("data-qopt")));
+    return;
+  }
+  if (t.closest("[data-next]")) {
+    stopSpeech();
+    enterQuest(state.idx + 1, true);
+    return;
+  }
+  const sb = t.closest("[data-speak]");
+  if (sb) {
+    speak(sb.getAttribute("data-speak"), sb.getAttribute("data-who") || "player", sb);
+    return;
+  }
+  const eb = t.closest("[data-explore]");
+  if (eb) {
+    selectExplore(eb.getAttribute("data-explore"));
+    return;
+  }
   if (t.closest("[data-restart]")) {
-    state.flags = {};
-    enterQuest(0);
+    const js = jobStore(state.jobId);
+    js.at = 0;
+    js.score = 0;
+    state.score = 0;
+    saveStore();
+    enterQuest(0, false);
+    snapCamera();
     return;
   }
-
-  const swJob = t.closest("[data-switch-job]");
-  if (swJob) {
-    loadWorld(swJob.getAttribute("data-switch-job"));
-  }
+  const sw = t.closest("[data-switch-job]");
+  if (sw) loadWorld(sw.getAttribute("data-switch-job"));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !settingsEl.hidden) closeSettings();
 });
 
-window.addEventListener("resize", () => {
-  updateCameraProjection();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-// Animation Loop
+/* ---------- Vòng lặp vẽ ---------- */
 const clock = new THREE.Clock();
+let frames = 0;
+let frameTime = 0;
+let perfChecked = userQuality;
+let firstFrame = true;
+let wasFollowing = false;
+const followPt = new THREE.Vector3();
+
 function animate() {
-  window.requestAnimationFrame(animate);
-  const t = clock.getElapsedTime();
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  const t = clock.elapsedTime;
 
-  // Smooth camera spherical lerp (shortest angle delta)
-  let dTheta = camSphGoal.theta - camSphCur.theta;
-  while (dTheta > Math.PI) dTheta -= Math.PI * 2;
-  while (dTheta < -Math.PI) dTheta += Math.PI * 2;
-  camSphCur.theta += dTheta * 0.09;
-  camSphCur.phi += (camSphGoal.phi - camSphCur.phi) * 0.09;
-  camSphCur.radius += (camSphGoal.radius - camSphCur.radius) * 0.09;
-  camLookCur.lerp(camLookGoal, 0.09);
-
-  const sinPhi = Math.sin(camSphCur.phi);
-  camera.position.set(
-    camLookCur.x + camSphCur.radius * sinPhi * Math.sin(camSphCur.theta),
-    camLookCur.y + camSphCur.radius * Math.cos(camSphCur.phi),
-    camLookCur.z + camSphCur.radius * sinPhi * Math.cos(camSphCur.theta)
-  );
-  camera.lookAt(camLookCur);
-
-  // Beacon animation
-  if (beacon.visible) {
-    beaconRing.scale.setScalar(1 + Math.sin(t * 4.5) * 0.14);
-    beaconArrow.position.y += Math.sin(t * 5) * 0.008;
-    beaconArrow.rotation.y = t * 2.2;
-  }
-
-  // Particles update
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.position.add(p.userData.vel);
-    p.userData.vel.y -= 0.0045;
-    p.rotation.x += 0.15;
-    p.rotation.y += 0.12;
-    p.userData.life -= 0.018;
-    p.scale.setScalar(Math.max(0.01, p.userData.life));
-    if (p.userData.life <= 0) {
-      scene.remove(p);
-      particles.splice(i, 1);
+  // Tự hạ đồ họa nếu máy chạy dưới ~22 hình/giây
+  if (!perfChecked && t > 1.5) {
+    frames += 1;
+    frameTime += dt;
+    if (frameTime > 4) {
+      perfChecked = true;
+      if (frames / frameTime < 22 && quality === "high") {
+        quality = "low";
+        applyQuality();
+        showToast("Máy hơi chậm nên mình chuyển sang đồ họa Nhẹ. Đổi lại trong ⚙️.", 4500);
+      }
     }
   }
 
-  if (world) world.update(t, state);
+  // Bám theo xe khi xe đang chạy
+  const yaw = world.follow(followPt);
+  if (typeof yaw === "number") {
+    lookGoal.copy(followPt);
+    if (!state.userOrbit) {
+      sphGoal.theta = yaw + Math.PI + 0.55;
+      sphGoal.phi = 1.08;
+      sphGoal.r = 6.2;
+    }
+    wasFollowing = true;
+  } else if (wasFollowing) {
+    wasFollowing = false;
+    if (state.mode === "quest" && state.activeId && state.phase !== "result") focusObject(state.activeId);
+  }
+
+  // Quán tính khi thả tay
+  if (pointers.size === 0 && (Math.abs(velT) > 0.0002 || Math.abs(velP) > 0.0002)) {
+    sphGoal.theta += velT;
+    sphGoal.phi = Math.max(0.35, Math.min(1.45, sphGoal.phi + velP));
+    velT *= 0.9;
+    velP *= 0.85;
+  }
+
+  const k = 1 - Math.exp(-dt * 4.5);
+  let d = sphGoal.theta - sph.theta;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  sph.theta += d * k;
+  sph.phi += (sphGoal.phi - sph.phi) * k;
+  sph.r += (sphGoal.r - sph.r) * k;
+  look.lerp(lookGoal, k);
+  const sp = Math.sin(sph.phi);
+  camera.position.set(look.x + sph.r * sp * Math.sin(sph.theta), look.y + sph.r * Math.cos(sph.phi), look.z + sph.r * sp * Math.cos(sph.theta));
+  camera.lookAt(look);
+
+  const ko = 1 - Math.exp(-dt * 6);
+  viewOff.x += (viewOff.gx - viewOff.x) * ko;
+  viewOff.y += (viewOff.gy - viewOff.y) * ko;
+  applyViewOffset(false);
+
+  sun.position.copy(look).add(sunDir);
+  sun.target.position.copy(look);
+
+  // Đèn hiệu
+  const q = state.mode === "quest" ? quests()[state.idx] : null;
+  const beaconId = q && (state.phase === "find" || state.phase === "choose") ? q.objectId : state.mode === "explore" ? state.exploreSel : null;
+  if (beaconId && objFocus(beaconId, tmpV)) {
+    beacon.visible = true;
+    beacon.position.set(tmpV.x, 0.2, tmpV.z);
+    arrow.position.y = tmpV.y + 0.75 + Math.abs(Math.sin(t * 3.2)) * 0.22 - 0.2;
+    arrow.rotation.y = t * 1.6;
+    const s = 1 + ((t * 0.9) % 1) * 0.9;
+    ring2.scale.setScalar(s);
+    ring2.material.opacity = 1 - ((t * 0.9) % 1);
+    ring.visible = state.phase !== "choose" || state.mode === "explore";
+    arrow.visible = state.phase === "find" || state.mode === "explore";
+  } else beacon.visible = false;
+
+  for (let i = confetti.length - 1; i >= 0; i--) {
+    const c = confetti[i];
+    c.userData.v.y -= 6 * dt;
+    c.userData.v.multiplyScalar(0.985);
+    c.position.addScaledVector(c.userData.v, dt);
+    c.rotation.x += c.userData.spin.x * dt;
+    c.rotation.y += c.userData.spin.y * dt;
+    c.userData.life -= dt;
+    if (c.userData.life <= 0) {
+      scene.remove(c);
+      confetti.splice(i, 1);
+    }
+  }
+
+  const tn = now();
+  world.update(t, dt, {
+    mode: state.mode,
+    phase: state.phase,
+    activeId: state.activeId,
+    npc: state.npc,
+    talker: tn < state.talkUntil ? state.talker : null,
+    cheer: tn < state.cheerUntil
+  });
   renderer.render(scene, camera);
+  updateOverlays();
+
+  if (firstFrame) {
+    firstFrame = false;
+    loaderEl.classList.add("is-done");
+    setTimeout(() => {
+      loaderEl.hidden = true;
+      showHint();
+    }, 450);
+  }
 }
 
-// Start on hash job if specified (#xe-om)
-const initJob = location.hash.includes("xe-om") ? "xe-om" : "phu-ho";
-loadWorld(initJob);
+/* ---------- Bắt đầu ---------- */
+const hashJob = location.hash.indexOf("xe-om") !== -1 ? "xe-om" : location.hash.indexOf("phu-ho") !== -1 ? "phu-ho" : null;
+const startJob = hashJob || (store.lastJob === "xe-om" ? "xe-om" : "phu-ho");
+onResize();
+loadWorld(startJob);
+computeRegion();
+viewOff.x = viewOff.gx;
+viewOff.y = viewOff.gy;
+applyViewOffset(true);
 animate();
+
+// Cho người kiểm thử: đọc trạng thái mà không đụng vào cảnh
+window.__ehpxo3d = { state, store, camera, renderer, get world() { return world; } };
