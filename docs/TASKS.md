@@ -19,10 +19,11 @@
 - [x] Đường dẫn tương đối, file `.nojekyll`
 - [x] GitHub Pages từ `main` / , URL <https://culuagrok.github.io/english-phu-ho-xe-om/>
 
-## Đang mở
+## Đã xong (đợt nâng cấp)
 
-- [ ] Rà phiên âm **toàn bộ** `say` ở cả hai file data, theo quy ước trong `docs/SRS.md`. Chỗ đã thấy: «helper» đang viết `hép-pơ`, có lẽ nên gần `heo-pơ` hơn. Không chỉ sửa mỗi từ đó trong một lượt. Không chắc âm thì rút câu tiếng Anh thay vì đoán.
-- [ ] Bổ sung câu còn thiếu trong các tình huống đã có (vẫn khoảng 8–12 câu, vẫn A1–A2). Không thêm nghề.
-- [ ] Rà accessibility trên điện thoại: TalkBack hoặc tương đương, tiêu đề, nhãn nút Nghe, thông báo đúng/sai.
-- [ ] Cân nhắc service worker offline. Chỉ làm nếu ngắn và xóa cache khi đổi `?v=`. Nghi thì để trống.
-- [ ] Khi sửa CSS, JS hoặc data, tăng `?v=` ở `index.html` rồi kiểm tra URL Pages thật.
+- [x] Rà phiên âm **toàn bộ** `say` ở cả hai file data, theo quy ước trong `docs/SRS.md` (`helper` → `heo-pơ`, `helmet` → `heo-mét`, `take` → `tếc`, `break` → `brếc`, `touch` → `tất`, `hotel` → `hô-teo`, `call` → `co`, ...) và thêm script kiểm tra `scripts/check-data.mjs`.
+- [x] Bổ sung câu còn thiếu trong các tình huống đã có (Phụ hồ: 58 câu, Xe ôm: 72 câu; mỗi tình huống 10–12 câu, vẫn A1–A2). Không thêm nghề.
+- [x] Nâng cấp UX học trên điện thoại: nhảy nhanh theo tình huống, lọc chưa thuộc, tốc độ đọc Chậm/Vừa, xáo & vuốt thẻ từ, Quiz tách nhiễu theo loại + ưu tiên câu chưa thuộc + hiện phiên âm/nút Nghe ở phản hồi + xem lại câu sai, chế độ **Chữ to** đưa khách/chủ đọc trực tiếp.
+- [x] Rà accessibility: quản lý focus `<h1>` và phản hồi Quiz, thuộc tính `lang` trên đáp án, ký hiệu `✓`/`✗` không phụ thuộc màu, `aria-pressed`/`aria-live` trên thẻ từ.
+- [x] Bổ sung `manifest.webmanifest` và `sw.js` offline tối giản (tự xóa cache cũ khi đổi `VERSION` / `?v=`).
+- [x] Tăng `?v=6` ở `index.html`, kiểm tra local và URL Pages thật.

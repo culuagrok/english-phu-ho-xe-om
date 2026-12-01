@@ -2,11 +2,13 @@
   "use strict";
 
   var app = document.getElementById("app");
+  var modal = document.getElementById("big-modal");
   var toast = document.getElementById("toast");
   var toastTimer = 0;
   var phraseState = null;
   var flash = null;
   var quiz = null;
+  var modalTrigger = null;
   var touchStartX = 0;
   var touchStartY = 0;
   var touchOnCard = false;
@@ -291,7 +293,15 @@
             '</p><p class="say"><span class="say-label">Đọc</span> <span lang="vi">' +
             esc(p.say) +
             "</span></p></div></div>" +
+            '<div class="phrase-actions">' +
             learnedBtn("phrase", p.id, !!store.phrases[p.id]) +
+            '<button type="button" class="show-big" data-big-en="' +
+            esc(p.en) +
+            '" data-big-vi="' +
+            esc(p.vi) +
+            '" aria-label="Phóng to cho người đối diện đọc: ' +
+            esc(p.en) +
+            '">Chữ to</button></div>' +
             "</article>";
         });
         html += "</section>";
@@ -685,6 +695,48 @@
     render();
   }
 
+  function handleSpeak(speakEl) {
+    window.Speech.speak(
+      speakEl.getAttribute("data-speak"),
+      showToast,
+      function () {
+        speakEl.classList.add("is-speaking");
+      },
+      function () {
+        speakEl.classList.remove("is-speaking");
+      }
+    );
+  }
+
+  function openBigModal(en, vi, trigger) {
+    if (!modal) return;
+    modalTrigger = trigger || null;
+    modal.innerHTML =
+      '<div class="big-box">' +
+      '<p class="big-en" id="big-en" lang="en">' +
+      esc(en) +
+      "</p>" +
+      '<p class="big-vi">' +
+      esc(vi) +
+      "</p>" +
+      speakBtn(en, true) +
+      '<button type="button" class="primary" data-big-close>Đóng</button>' +
+      "</div>";
+    modal.hidden = false;
+    focusSafe(modal.querySelector("[data-big-close]"));
+  }
+
+  function closeBigModal() {
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    modal.innerHTML = "";
+    window.Speech.stop();
+    if (modalTrigger && document.contains(modalTrigger)) {
+      focusSafe(modalTrigger);
+    }
+    modalTrigger = null;
+  }
+
   app.addEventListener("click", function (e) {
     var t = targetEl(e);
     if (!t || !t.closest) return;
@@ -693,16 +745,13 @@
     if (speakEl) {
       e.preventDefault();
       e.stopPropagation();
-      window.Speech.speak(
-        speakEl.getAttribute("data-speak"),
-        showToast,
-        function () {
-          speakEl.classList.add("is-speaking");
-        },
-        function () {
-          speakEl.classList.remove("is-speaking");
-        }
-      );
+      handleSpeak(speakEl);
+      return;
+    }
+
+    var bigEl = t.closest("[data-big-en]");
+    if (bigEl) {
+      openBigModal(bigEl.getAttribute("data-big-en"), bigEl.getAttribute("data-big-vi") || "", bigEl);
       return;
     }
 
@@ -861,7 +910,28 @@
     }
   });
 
+  if (modal) {
+    modal.addEventListener("click", function (e) {
+      var t = targetEl(e);
+      if (t === modal || (t && t.closest && t.closest("[data-big-close]"))) {
+        closeBigModal();
+        return;
+      }
+      var speakEl = t && t.closest ? t.closest("[data-speak]") : null;
+      if (speakEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleSpeak(speakEl);
+      }
+    });
+  }
+
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && modal && !modal.hidden) {
+      closeBigModal();
+      return;
+    }
+    if (modal && !modal.hidden) return;
     var cur = parseHash();
     if (!cur.job || cur.parts[1] !== "cards" || !flash || !flash.order.length) return;
     if (e.key === "ArrowRight") stepCard("next");
@@ -898,6 +968,7 @@
   );
 
   window.addEventListener("hashchange", function () {
+    closeBigModal();
     window.Speech.stop();
     var cur = parseHash();
     var view = cur.parts[1] || "home";
