@@ -48,7 +48,18 @@ for (const jid of expectedJobs) {
     }
   }
 
+  const levelIds = new Set((job.levels || [{ id: 1 }]).map((l) => String(l.id)));
+  const perLevel = {};
+  const seenIcons = new Set();
+  for (const sit of job.situations) {
+    if (sit.icon && !icons[sit.icon]) errors.push(`${jid}/${sit.id}: thiếu icon tình huống "${sit.icon}"`);
+  }
   for (const c of job.cards) {
+    const lv = String(c.level || 1);
+    if (!levelIds.has(lv)) errors.push(`${jid}/${c.id}: cấp "${lv}" không có trong levels`);
+    perLevel[lv] = (perLevel[lv] || 0) + 1;
+    if (seenIcons.has(c.icon)) errors.push(`${jid}/${c.id}: icon "${c.icon}" bị dùng hai lần (quiz hình sẽ trùng)`);
+    seenIcons.add(c.icon);
     if (seenIds.has(c.id)) errors.push(`${jid}: trùng id ${c.id}`);
     seenIds.add(c.id);
     if (!c.en || !c.vi || !c.say) errors.push(`${jid}/${c.id}: thiếu trường en/vi/say`);
@@ -58,7 +69,11 @@ for (const jid of expectedJobs) {
     }
   }
 
-  console.log(`${jid}: ${job.situations.length} tình huống, ${phraseCount} câu, ${job.cards.length} thẻ`);
+  for (const lv of levelIds) {
+    if ((perLevel[lv] || 0) < 4) errors.push(`${jid}: cấp ${lv} chỉ có ${perLevel[lv] || 0} thẻ (cần ít nhất 4 cho quiz)`);
+  }
+  const lvText = [...levelIds].map((lv) => `cấp ${lv}: ${perLevel[lv] || 0}`).join(", ");
+  console.log(`${jid}: ${job.situations.length} tình huống, ${phraseCount} câu, ${job.cards.length} thẻ (${lvText})`);
 }
 
 // Kiểm tra đồng bộ ?v= trong index.html với VERSION trong sw.js

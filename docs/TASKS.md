@@ -28,6 +28,21 @@
 - [x] Bổ sung `manifest.webmanifest` và `sw.js` offline tối giản (tự xóa cache cũ khi đổi `VERSION` / `?v=`).
 - [x] Tăng `?v=6` ở `index.html`, kiểm tra local và URL Pages thật.
 
+## Đã xong (bản 2D: cấp độ từ, hình màu, UI/UX)
+
+- [x] Thẻ từ chia 3 cấp mỗi nghề (`levels` + `level` trong data). Phụ hồ 21 + 17 + 16 = 54 thẻ, Xe ôm 20 + 16 + 16 = 52 thẻ. Thẻ cũ giữ nguyên `id`, là Cấp 1.
+- [x] Vẽ lại toàn bộ hình trong `js/icons.js`: SVG có màu, viền đậm, tự vẽ, 107 hình. Xe ôm dùng `moto-helmet` riêng.
+- [x] Thanh trên màu nghề, thanh tab dưới (Bài / Câu / Thẻ từ / Kiểm tra), thanh tiến độ, menu nghề có danh sách cấp.
+- [x] Thẻ từ: chọn cấp, hash `#/<id>/cards/<cấp>`, hai cách xem Lật thẻ / Bảng từ, hiệu ứng lật (tắt khi giảm chuyển động), nút sang cấp sau.
+- [x] Quiz: chọn cấp ở câu 1, câu nhìn hình chọn từ, câu nghe chọn hình, thanh tiến độ, lời khen theo điểm, `levelBest` theo cấp.
+- [x] Tình huống có hình ở nút nhảy nhanh và tiêu đề.
+- [x] `scripts/check-data.mjs` kiểm tra cấp, số thẻ mỗi cấp, icon trùng, icon tình huống.
+- [x] `?v=8` ở `index.html`, `VERSION = "8"` ở `sw.js`, data `?v=8` ở `3d/index.html`.
+
+## Việc mở
+
+- [ ] Rà phiên âm các thẻ mới cấp 2–3 với người nói tiếng Anh Mỹ (nghi: `trao-ơ` trowel, `pu` pull, `biu` build, `quiu-be-rô` wheelbarrow).
+
 ## Đã xong (nâng cấp chế độ 3D thử nghiệm, `3d/`)
 
 - [x] Giao diện: thanh trên một hàng (← 2D, Phụ hồ/Xe ôm, ⚙️), tab Nhập vai/Khám phá trong bảng dưới, thanh tiến độ theo cảnh, nút thu gọn bảng, màn ngang thấp thì bảng sang phải.

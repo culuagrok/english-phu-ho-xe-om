@@ -19,18 +19,23 @@
     '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 9.2a3.6 3.6 0 010 5.6M17.8 7a6.2 6.2 0 010 10"/>' +
     "</svg>";
 
-  var HAT =
-    '<svg class="job-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">' +
-    '<path fill="currentColor" d="M10 38c2-16 10-24 22-24s20 8 22 24v4H10z"/>' +
-    '<path fill="currentColor" d="M4 42h56v8H4z"/>' +
-    "</svg>";
+  function tabIcon(d) {
+    return (
+      '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">' +
+      '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="' +
+      d +
+      '"/></svg>'
+    );
+  }
 
-  var BIKE =
-    '<svg class="job-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">' +
-    '<circle cx="16" cy="44" r="10" fill="none" stroke="currentColor" stroke-width="4"/>' +
-    '<circle cx="48" cy="44" r="10" fill="none" stroke="currentColor" stroke-width="4"/>' +
-    '<path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M16 44h10l8-16h8M30 44l6-16"/>' +
-    "</svg>";
+  var TAB_ICONS = {
+    home: tabIcon("M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"),
+    phrases: tabIcon("M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12.5h5"),
+    cards: tabIcon("M7 3h11a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM3 7v13a1 1 0 0 0 1 1h10"),
+    quiz: tabIcon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.6 2.6L16.5 9")
+  };
+
+  var LEVEL_ALL = "all";
 
   function jobs() {
     return window.JOB_DATA || {};
@@ -71,10 +76,81 @@
     return n;
   }
 
+  /* ---------- Cấp độ từ ---------- */
+
+  function levelsOf(job) {
+    if (job.levels && job.levels.length) return job.levels;
+    return [{ id: 1, title: "Cấp 1", name: "Tất cả từ" }];
+  }
+
+  function cardLevel(card) {
+    return String(card.level || 1);
+  }
+
+  function findLevel(job, id) {
+    var list = levelsOf(job);
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(id)) return list[i];
+    }
+    return null;
+  }
+
+  function validLevel(job, raw) {
+    if (raw === LEVEL_ALL) return LEVEL_ALL;
+    if (raw !== null && raw !== undefined && findLevel(job, raw)) return String(raw);
+    return null;
+  }
+
+  function cardsOf(job, level) {
+    if (level === LEVEL_ALL) return job.cards;
+    return job.cards.filter(function (c) {
+      return cardLevel(c) === String(level);
+    });
+  }
+
+  function savedLevel(job) {
+    return validLevel(job, window.Store.load(job.id).level) || String(levelsOf(job)[0].id);
+  }
+
+  function rememberLevel(job, level) {
+    var store = window.Store.load(job.id);
+    if (store.level !== level) {
+      store.level = level;
+      window.Store.save(job.id, store);
+    }
+  }
+
+  function levelLabel(job, level) {
+    if (level === LEVEL_ALL) return "Tất cả cấp";
+    var lv = findLevel(job, level);
+    return lv ? lv.title : "Cấp " + level;
+  }
+
+  /* ---------- Mảnh giao diện ---------- */
+
   function iconHtml(name) {
     var icons = window.ICONS || {};
     if (icons[name]) return icons[name];
     return '<span class="icon-fallback" aria-hidden="true">' + esc((name || "?").charAt(0).toUpperCase()) + "</span>";
+  }
+
+  function pic(name, size) {
+    return '<span class="pic pic-' + (size || "md") + '">' + iconHtml(name) + "</span>";
+  }
+
+  function bar(n, total, label) {
+    var pct = total ? Math.round((n / total) * 100) : 0;
+    return (
+      '<span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' +
+      total +
+      '" aria-valuenow="' +
+      n +
+      '" aria-label="' +
+      esc(label) +
+      '"><span class="bar-fill" style="width:' +
+      pct +
+      '%"></span></span>'
+    );
   }
 
   function speakBtn(text, wide) {
@@ -104,18 +180,46 @@
     );
   }
 
-  function topbar(href, label, title) {
+  function topbar(job, href, label, title) {
     return (
-      '<header class="topbar"><nav aria-label="Điều hướng"><a class="back" href="' +
+      '<header class="topbar' +
+      (job ? " topbar-" + esc(job.id) : "") +
+      '"><a class="back" href="' +
       href +
       '" aria-label="Quay về ' +
       esc(label) +
-      '">← ' +
+      '"><span aria-hidden="true">←</span></a><div class="topbar-text"><p class="topbar-kicker">' +
       esc(label) +
-      '</a></nav><h1 tabindex="-1">' +
+      '</p><h1 tabindex="-1">' +
       esc(title) +
-      "</h1></header>"
+      "</h1></div></header>"
     );
+  }
+
+  function tabbar(job, current) {
+    var tabs = [
+      { key: "home", href: "#/" + job.id, label: "Bài" },
+      { key: "phrases", href: "#/" + job.id + "/phrases", label: "Câu" },
+      { key: "cards", href: "#/" + job.id + "/cards", label: "Thẻ từ" },
+      { key: "quiz", href: "#/" + job.id + "/quiz", label: "Kiểm tra" }
+    ];
+    var html = '<nav class="tabbar tabbar-' + esc(job.id) + '" aria-label="Phần học">';
+    tabs.forEach(function (t) {
+      var on = t.key === current;
+      html +=
+        '<a class="tab' +
+        (on ? " is-current" : "") +
+        '" href="' +
+        t.href +
+        '"' +
+        (on ? ' aria-current="page"' : "") +
+        ">" +
+        TAB_ICONS[t.key] +
+        "<span>" +
+        t.label +
+        "</span></a>";
+    });
+    return html + "</nav>";
   }
 
   function learnedBtn(kind, id, on) {
@@ -134,6 +238,12 @@
     );
   }
 
+  function sayLine(say) {
+    return '<p class="say"><span class="say-label">Đọc</span> <span lang="vi">' + esc(say) + "</span></p>";
+  }
+
+  /* ---------- Trang chủ ---------- */
+
   function renderHome() {
     document.title = "Học tiếng Anh — Phụ hồ & Xe ôm";
     var data = jobs();
@@ -143,9 +253,14 @@
       '<h1 tabindex="-1">Học tiếng Anh</h1>' +
       '<p class="lede">Câu ngắn để nói lúc làm việc. Bấm <strong>Nghe</strong> để nghe tiếng Anh, rồi đọc theo phiên âm.</p>' +
       '<nav class="job-list" aria-label="Chọn nghề">' +
-      jobLink(data["phu-ho"], HAT, "Công trường: nhận việc, dụng cụ, an toàn, lương") +
-      jobLink(data["xe-om"], BIKE, "Chạy xe: đón khách, chỉ đường, giá, tiền") +
+      jobLink(data["phu-ho"], "worker", "Công trường: nhận việc, dụng cụ, an toàn, lương") +
+      jobLink(data["xe-om"], "motorbike", "Chạy xe: đón khách, chỉ đường, giá, tiền") +
       "</nav>" +
+      '<ol class="steps" aria-label="Cách học">' +
+      '<li><span class="step-n" aria-hidden="true">1</span>Nghe câu, đọc theo phiên âm</li>' +
+      '<li><span class="step-n" aria-hidden="true">2</span>Lật thẻ từ, học từ Cấp 1 lên Cấp 3</li>' +
+      '<li><span class="step-n" aria-hidden="true">3</span>Làm bài kiểm tra 10 câu</li>' +
+      "</ol>" +
       '<a class="exp-3d-btn" href="3d/">' +
       '<span class="exp-3d-tag">Thử nghiệm 3D</span>' +
       '<span class="exp-3d-title">Nhập vai Công trường &amp; Phố 3D</span>' +
@@ -155,26 +270,39 @@
       "</div>";
   }
 
-  function jobLink(job, mark, blurb) {
+  function jobLink(job, icon, blurb) {
     if (!job) {
       return '<p class="lede">Không tải được bài học.</p>';
     }
+    var store = window.Store.load(job.id);
+    var phrases = allPhrases(job);
+    var total = phrases.length + job.cards.length;
+    var done = countLearned(phrases, store.phrases) + countLearned(job.cards, store.cards);
     return (
       '<a class="job-btn job-' +
       job.id +
       '" href="#/' +
       job.id +
       '">' +
-      mark +
-      '<span class="job-kicker">' +
+      '<span class="job-text"><span class="job-kicker">' +
       esc(job.kicker) +
       '</span><span class="job-title">' +
       esc(job.title) +
       '</span><span class="job-blurb">' +
       esc(blurb) +
-      "</span></a>"
+      "</span></span>" +
+      pic(icon, "job") +
+      '<span class="job-progress">' +
+      bar(done, total, "Đã thuộc " + done + " trên " + total) +
+      "<span>Đã thuộc " +
+      done +
+      "/" +
+      total +
+      "</span></span></a>"
     );
   }
+
+  /* ---------- Menu nghề ---------- */
 
   function renderJob(job) {
     document.title = job.title + " — Học tiếng Anh";
@@ -187,39 +315,87 @@
     if (store.lastCorrect !== null && store.lastTotal !== null) {
       scoreLine += " · Gần nhất: " + store.lastCorrect + "/" + store.lastTotal;
     }
-    app.innerHTML =
+
+    var html =
       '<div class="wrap">' +
-      topbar("#/", "Trang chủ", job.title) +
+      topbar(job, "#/", "Trang chủ", job.title) +
       '<p class="lede">' +
       esc(job.intro) +
       "</p>" +
-      '<p class="stats">Đã thuộc ' +
+      '<div class="stats">' +
+      '<p class="stat-row"><span>Câu đã thuộc</span><strong>' +
       learnedP +
       "/" +
       phrases.length +
-      " câu · " +
+      "</strong></p>" +
+      bar(learnedP, phrases.length, "Câu đã thuộc") +
+      '<p class="stat-row"><span>Thẻ từ đã thuộc</span><strong>' +
       learnedC +
       "/" +
       job.cards.length +
-      " thẻ<br>" +
+      "</strong></p>" +
+      bar(learnedC, job.cards.length, "Thẻ từ đã thuộc") +
+      '<p class="stat-score">' +
       scoreLine +
-      "</p>" +
+      "</p></div>" +
+      '<h2 class="section-title">Học từ theo cấp</h2>' +
+      '<nav class="level-list" aria-label="Chọn cấp từ vựng">';
+
+    levelsOf(job).forEach(function (lv) {
+      var list = cardsOf(job, String(lv.id));
+      if (!list.length) return;
+      var n = countLearned(list, store.cards);
+      var lb = store.levelBest && store.levelBest[String(lv.id)];
+      html +=
+        '<a class="level-card" href="#/' +
+        job.id +
+        "/cards/" +
+        lv.id +
+        '">' +
+        pic(list[0].icon, "sm") +
+        '<span class="level-body"><span class="level-title">' +
+        esc(lv.title) +
+        " · " +
+        esc(lv.name) +
+        "</span>" +
+        (lv.blurb ? '<span class="level-blurb">' + esc(lv.blurb) + "</span>" : "") +
+        bar(n, list.length, lv.title + ": đã thuộc " + n + " trên " + list.length) +
+        '<span class="level-meta">Đã thuộc ' +
+        n +
+        "/" +
+        list.length +
+        " từ" +
+        (typeof lb === "number" ? " · Kiểm tra cao nhất " + lb + "/10" : "") +
+        "</span></span></a>";
+    });
+
+    html +=
+      "</nav>" +
+      '<h2 class="section-title">Luyện tập</h2>' +
       '<nav class="menu" aria-label="Phần học">' +
-      '<a class="menu-btn" href="#/' +
-      job.id +
-      '/phrases"><span>Câu giao tiếp</span><small>Nói theo tình huống (' +
-      phrases.length +
-      " câu)</small></a>" +
-      '<a class="menu-btn" href="#/' +
-      job.id +
-      '/cards"><span>Thẻ từ</span><small>Lật thẻ để nhớ (' +
-      job.cards.length +
-      " thẻ)</small></a>" +
-      '<a class="menu-btn" href="#/' +
-      job.id +
-      '/quiz"><span>Kiểm tra</span><small>10 câu ngắn</small></a>' +
-      "</nav></div>";
+      menuBtn("#/" + job.id + "/phrases", "Câu giao tiếp", "Nói theo tình huống (" + phrases.length + " câu)", job.situations[0] && job.situations[0].icon) +
+      menuBtn("#/" + job.id + "/cards", "Thẻ từ", "Hình + từ, bấm để lật (" + job.cards.length + " thẻ)", job.cards[0] && job.cards[0].icon) +
+      menuBtn("#/" + job.id + "/quiz", "Kiểm tra", "10 câu ngắn, có câu nhìn hình", "danger") +
+      "</nav></div>" +
+      tabbar(job, "home");
+    app.innerHTML = html;
   }
+
+  function menuBtn(href, title, sub, icon) {
+    return (
+      '<a class="menu-btn" href="' +
+      href +
+      '">' +
+      (icon ? pic(icon, "xs") : "") +
+      '<span class="menu-text"><span>' +
+      esc(title) +
+      "</span><small>" +
+      esc(sub) +
+      "</small></span></a>"
+    );
+  }
+
+  /* ---------- Câu giao tiếp ---------- */
 
   function ensurePhraseState(job) {
     if (!phraseState || phraseState.jobId !== job.id) {
@@ -242,12 +418,12 @@
             return !store.phrases[p.id];
           })
         : sit.phrases;
-      if (list.length) visibleSits.push({ id: sit.id, title: sit.title, phrases: list });
+      if (list.length) visibleSits.push({ id: sit.id, title: sit.title, icon: sit.icon, phrases: list });
     });
 
     var html =
       '<div class="wrap">' +
-      topbar("#/" + job.id, job.title, "Câu giao tiếp") +
+      topbar(job, "#/" + job.id, job.title, "Câu giao tiếp") +
       '<p class="lede">Bấm Nghe. Đọc theo dòng phiên âm. Bấm “Đã thuộc” khi nhớ câu.</p>' +
       '<div class="toolbar" role="group" aria-label="Lọc câu và tốc độ đọc">' +
       '<button type="button" class="chip-btn' +
@@ -274,8 +450,10 @@
           '<button type="button" class="jump-btn" data-jump="sit-' +
           esc(sit.id) +
           '">' +
+          (sit.icon ? pic(sit.icon, "xxs") : "") +
+          "<span>" +
           esc(sit.title) +
-          "</button>";
+          "</span></button>";
       });
       html += "</nav>";
     }
@@ -286,7 +464,14 @@
         '<button type="button" class="primary" data-pfilter="all">Xem lại tất cả câu</button></div>';
     } else {
       visibleSits.forEach(function (sit) {
-        html += '<section class="situation" id="sit-' + esc(sit.id) + '"><h2>' + esc(sit.title) + "</h2>";
+        html +=
+          '<section class="situation" id="sit-' +
+          esc(sit.id) +
+          '"><h2>' +
+          (sit.icon ? pic(sit.icon, "xxs") : "") +
+          "<span>" +
+          esc(sit.title) +
+          "</span></h2>";
         sit.phrases.forEach(function (p) {
           html +=
             '<article class="phrase"><div class="phrase-row">' +
@@ -295,9 +480,9 @@
             esc(p.en) +
             '</p><p class="vi">' +
             esc(p.vi) +
-            '</p><p class="say"><span class="say-label">Đọc</span> <span lang="vi">' +
-            esc(p.say) +
-            "</span></p></div></div>" +
+            "</p>" +
+            sayLine(p.say) +
+            "</div></div>" +
             '<div class="phrase-actions">' +
             learnedBtn("phrase", p.id, !!store.phrases[p.id]) +
             '<button type="button" class="show-big" data-big-en="' +
@@ -313,9 +498,11 @@
       });
     }
 
-    html += "</div>";
+    html += "</div>" + tabbar(job, "phrases");
     app.innerHTML = html;
   }
+
+  /* ---------- Thẻ từ ---------- */
 
   function shuffle(arr) {
     var a = arr.slice();
@@ -332,24 +519,24 @@
     return String(s).trim().toLowerCase();
   }
 
-  function buildFlashOrder(job, unlearnedOnly, doShuffle) {
+  function buildFlashOrder(job, level, unlearnedOnly, doShuffle) {
     var store = window.Store.load(job.id);
     var ids = [];
-    job.cards.forEach(function (c) {
+    cardsOf(job, level).forEach(function (c) {
       if (!unlearnedOnly || !store.cards[c.id]) ids.push(c.id);
     });
     return doShuffle ? shuffle(ids) : ids;
   }
 
-  function ensureFlash(job) {
+  function ensureFlash(job, level) {
     if (!flash || flash.jobId !== job.id) {
-      flash = {
-        jobId: job.id,
-        unlearnedOnly: false,
-        order: buildFlashOrder(job, false, false),
-        index: 0,
-        flipped: false
-      };
+      flash = { jobId: job.id, level: level, view: "flip", unlearnedOnly: false, order: [], index: 0, flipped: false };
+      flash.order = buildFlashOrder(job, level, false, false);
+    } else if (flash.level !== level) {
+      flash.level = level;
+      flash.order = buildFlashOrder(job, level, flash.unlearnedOnly, false);
+      flash.index = 0;
+      flash.flipped = false;
     }
     if (flash.order.length === 0) {
       flash.index = 0;
@@ -368,25 +555,83 @@
 
   function flashFaceHtml(card, flipped) {
     return flipped
-      ? '<p class="flash-vi">' +
-        esc(card.vi) +
-        '</p><p class="say"><span class="say-label">Đọc</span> <span lang="vi">' +
-        esc(card.say) +
-        "</span></p>"
-      : iconHtml(card.icon) + '<p class="flash-en" lang="en">' + esc(card.en) + "</p>";
+      ? pic(card.icon, "md") +
+          '<p class="flash-en-small" lang="en">' +
+          esc(card.en) +
+          '</p><p class="flash-vi">' +
+          esc(card.vi) +
+          "</p>" +
+          sayLine(card.say)
+      : pic(card.icon, "lg") +
+          '<p class="flash-en" lang="en">' +
+          esc(card.en) +
+          '</p><p class="flash-hint" aria-hidden="true">Bấm để xem nghĩa</p>';
   }
 
-  function renderCards(job) {
+  function levelTabs(job, level, base) {
+    var items = levelsOf(job)
+      .filter(function (lv) {
+        return cardsOf(job, String(lv.id)).length > 0;
+      })
+      .map(function (lv) {
+        return { key: String(lv.id), label: lv.title };
+      });
+    if (items.length > 1) items.push({ key: LEVEL_ALL, label: "Tất cả" });
+    if (items.length < 2) return "";
+    var html = '<nav class="seg" aria-label="Chọn cấp từ vựng">';
+    items.forEach(function (it) {
+      var on = it.key === level;
+      html +=
+        '<a class="seg-btn' +
+        (on ? " is-active" : "") +
+        '" href="' +
+        base +
+        it.key +
+        '"' +
+        (on ? ' aria-current="true"' : "") +
+        ">" +
+        esc(it.label) +
+        "</a>";
+    });
+    return html + "</nav>";
+  }
+
+  function renderCards(job, rawLevel) {
     document.title = job.title + " — Thẻ từ";
-    ensureFlash(job);
+    var level = validLevel(job, rawLevel) || savedLevel(job);
+    rememberLevel(job, level);
+    ensureFlash(job, level);
     var store = window.Store.load(job.id);
-    var learnedCount = countLearned(job.cards, store.cards);
-    var unlearnedCount = job.cards.length - learnedCount;
+    var levelCards = cardsOf(job, level);
+    var learnedCount = countLearned(levelCards, store.cards);
+    var unlearnedCount = levelCards.length - learnedCount;
+    var lvInfo = level === LEVEL_ALL ? null : findLevel(job, level);
+    var isList = flash.view === "list";
 
     var html =
       '<div class="wrap">' +
-      topbar("#/" + job.id, job.title, "Thẻ từ") +
-      '<p class="lede">Mặt trước là tiếng Anh. Bấm thẻ để lật, hoặc vuốt trái/phải để đổi thẻ.</p>' +
+      topbar(job, "#/" + job.id, job.title, "Thẻ từ") +
+      levelTabs(job, level, "#/" + job.id + "/cards/") +
+      '<p class="level-line"><strong>' +
+      esc(levelLabel(job, level)) +
+      "</strong>" +
+      (lvInfo ? " · " + esc(lvInfo.name) : "") +
+      " · " +
+      levelCards.length +
+      " từ</p>" +
+      '<div class="seg seg-view" role="group" aria-label="Cách xem">' +
+      '<button type="button" class="seg-btn' +
+      (!isList ? " is-active" : "") +
+      '" data-cview="flip" aria-pressed="' +
+      (!isList ? "true" : "false") +
+      '">Lật thẻ</button>' +
+      '<button type="button" class="seg-btn' +
+      (isList ? " is-active" : "") +
+      '" data-cview="list" aria-pressed="' +
+      (isList ? "true" : "false") +
+      '">Bảng từ</button></div>' +
+      "";
+    var tools =
       '<div class="toolbar" role="group" aria-label="Lọc và xáo thẻ">' +
       '<button type="button" class="chip-btn' +
       (flash.unlearnedOnly ? " is-active" : "") +
@@ -395,19 +640,56 @@
       '">Chưa thuộc (<span data-card-unlearned-count>' +
       unlearnedCount +
       "</span>)</button>" +
-      '<button type="button" class="chip-btn" data-cshuffle>Xáo thẻ</button>' +
+      (isList ? "" : '<button type="button" class="chip-btn" data-cshuffle>Xáo</button>') +
       rateBtn() +
       "</div>";
 
     if (!flash.order.length) {
       html +=
-        '<div class="empty-box"><p>Bạn đã đánh dấu thuộc hết tất cả thẻ!</p>' +
-        '<button type="button" class="primary" data-cfilter>Xem lại tất cả thẻ</button></div></div>';
+        tools +
+        '<div class="empty-box"><p>Bạn đã đánh dấu thuộc hết thẻ ở ' +
+        esc(levelLabel(job, level)) +
+        "!</p>" +
+        '<button type="button" class="primary" data-cfilter>Xem lại tất cả thẻ</button>' +
+        nextLevelLink(job, level) +
+        "</div></div>" +
+        tabbar(job, "cards");
       app.innerHTML = html;
       return;
     }
 
-    var card = findCard(job, flash.order[flash.index]) || job.cards[0];
+    if (isList) {
+      html +=
+        tools +
+        '<p class="count">Đã thuộc <span data-card-learned-count>' +
+        learnedCount +
+        "</span>/" +
+        levelCards.length +
+        "</p>" +
+        '<ul class="word-list">';
+      flash.order.forEach(function (id) {
+        var c = findCard(job, id);
+        if (!c) return;
+        html +=
+          '<li class="word"><div class="word-row">' +
+          pic(c.icon, "sm") +
+          '<div class="word-body"><p class="en" lang="en">' +
+          esc(c.en) +
+          '</p><p class="vi">' +
+          esc(c.vi) +
+          "</p>" +
+          sayLine(c.say) +
+          '</div></div><div class="word-actions">' +
+          speakBtn(c.en, true) +
+          learnedBtn("card", c.id, !!store.cards[c.id]) +
+          "</div></li>";
+      });
+      html += "</ul></div>" + tabbar(job, "cards");
+      app.innerHTML = html;
+      return;
+    }
+
+    var card = findCard(job, flash.order[flash.index]) || levelCards[0];
     html +=
       '<p class="count">Thẻ ' +
       (flash.index + 1) +
@@ -416,8 +698,9 @@
       ' · Đã thuộc <span data-card-learned-count>' +
       learnedCount +
       "</span>/" +
-      job.cards.length +
+      levelCards.length +
       "</p>" +
+      bar(flash.index + 1, flash.order.length, "Thẻ " + (flash.index + 1) + " trên " + flash.order.length) +
       '<button type="button" class="flash-card' +
       (flash.flipped ? " is-back" : "") +
       '" data-flip aria-pressed="' +
@@ -428,13 +711,39 @@
       flashFaceHtml(card, flash.flipped) +
       "</span></button>" +
       speakBtn(card.en, true) +
-      '<div class="row2"><button type="button" class="navbtn" data-card="prev">Trước</button>' +
-      '<button type="button" class="navbtn" data-card="next">Sau</button></div>' +
+      '<div class="row2"><button type="button" class="navbtn" data-card="prev">← Trước</button>' +
+      '<button type="button" class="navbtn" data-card="next">Sau →</button></div>' +
       learnedBtn("card", card.id, !!store.cards[card.id]) +
-      "</div>";
+      '<div class="tools-below">' +
+      tools +
+      "</div></div>" +
+      tabbar(job, "cards");
 
     app.innerHTML = html;
   }
+
+  function nextLevelLink(job, level) {
+    if (level === LEVEL_ALL) return "";
+    var list = levelsOf(job);
+    for (var i = 0; i < list.length - 1; i++) {
+      if (String(list[i].id) === level) {
+        return (
+          '<a class="menu-btn next-level" href="#/' +
+          job.id +
+          "/cards/" +
+          list[i + 1].id +
+          '"><span class="menu-text"><span>Sang ' +
+          esc(list[i + 1].title) +
+          " →</span><small>" +
+          esc(list[i + 1].name) +
+          "</small></span></a>"
+        );
+      }
+    }
+    return "";
+  }
+
+  /* ---------- Kiểm tra ---------- */
 
   function pickPrioritized(items, learnedBag, limit) {
     var unlearned = [];
@@ -446,61 +755,86 @@
     return shuffle(unlearned).concat(shuffle(learned)).slice(0, limit);
   }
 
-  function makeQuiz(job) {
+  function makeQuiz(job, level) {
     var store = window.Store.load(job.id);
     var phrases = allPhrases(job).map(function (p) {
       return { id: p.id, en: p.en, vi: p.vi, say: p.say, kind: "phrase" };
     });
-    var cards = job.cards.map(function (c) {
-      return { id: c.id, en: c.en, vi: c.vi, say: c.say, kind: "card" };
-    });
-    var pool = phrases.concat(cards);
-    var chosen = pickPrioritized(cards, store.cards, 5).concat(pickPrioritized(phrases, store.phrases, 5));
-    chosen = shuffle(chosen);
-    return chosen.map(function (item, n) {
-      var enToVi = n % 2 === 0;
-      var answer = enToVi ? item.vi : item.en;
-      var field = enToVi ? "vi" : "en";
-      var sameKindPool = item.kind === "card" ? cards : phrases;
+    var toItem = function (c) {
+      return { id: c.id, en: c.en, vi: c.vi, say: c.say, icon: c.icon, kind: "card" };
+    };
+    var allCards = job.cards.map(toItem);
+    var levelCards = cardsOf(job, level).map(toItem);
+    if (levelCards.length < 4) levelCards = allCards;
+    var chosen = shuffle(
+      pickPrioritized(levelCards, store.cards, 5).concat(pickPrioritized(phrases, store.phrases, 5))
+    );
+    var cardTypes = shuffle(["pic-en", "en-pic", "en-vi", "pic-en", "en-pic"]);
+    var cardN = 0;
 
-      function pickDistractors(src) {
+    return chosen.map(function (item, n) {
+      var type;
+      if (item.kind === "card") {
+        type = cardTypes[cardN % cardTypes.length];
+        cardN += 1;
+      } else {
+        type = n % 2 === 0 ? "en-vi" : "vi-en";
+      }
+      var field = type === "en-vi" ? "vi" : "en";
+      var srcs = item.kind === "card" ? [levelCards, allCards] : [phrases, phrases.concat(allCards)];
+
+      function sameAs(a, b) {
+        if (type === "en-pic" || type === "pic-en") {
+          if (a.icon === b.icon) return true;
+        }
+        return norm(a[field]) === norm(b[field]) || a.id === b.id;
+      }
+
+      function closeFirst(src) {
         var list = src.filter(function (other) {
-          return norm(other[field]) !== norm(answer);
+          return !sameAs(other, item);
         });
         list.sort(function (a, b) {
-          return Math.abs(a[field].length - answer.length) - Math.abs(b[field].length - answer.length);
+          return Math.abs(a[field].length - item[field].length) - Math.abs(b[field].length - item[field].length);
         });
         return shuffle(list.slice(0, 8));
       }
 
-      var opts = [answer];
-      var candidates = pickDistractors(sameKindPool).concat(pickDistractors(pool));
-      candidates.forEach(function (other) {
-        if (opts.length >= 4) return;
-        var text = other[field];
-        var exists = opts.some(function (o) {
-          return norm(o) === norm(text);
+      var picked = [item];
+      srcs.forEach(function (src) {
+        closeFirst(src).forEach(function (other) {
+          if (picked.length >= 4) return;
+          var dup = picked.some(function (p) {
+            return sameAs(p, other);
+          });
+          if (!dup && (type !== "en-pic" || other.icon)) picked.push(other);
         });
-        if (!exists) opts.push(text);
+      });
+
+      var options = shuffle(picked).map(function (o) {
+        return { key: o.id, text: o[field], en: o.en, vi: o.vi, icon: o.icon };
       });
       return {
-        enToVi: enToVi,
-        prompt: enToVi ? item.en : item.vi,
-        speak: item.en,
+        type: type,
+        kind: item.kind,
+        id: item.id,
+        icon: item.icon,
         en: item.en,
         vi: item.vi,
         say: item.say,
-        answer: answer,
-        options: shuffle(opts)
+        answerKey: item.id,
+        options: options
       };
     });
   }
 
-  function ensureQuiz(job, force) {
+  function ensureQuiz(job, force, level) {
+    var lv = level || (quiz && quiz.jobId === job.id ? quiz.level : null) || savedLevel(job);
     if (force || !quiz || quiz.jobId !== job.id) {
       quiz = {
         jobId: job.id,
-        questions: makeQuiz(job),
+        level: lv,
+        questions: makeQuiz(job, lv),
         index: 0,
         score: 0,
         picked: null,
@@ -512,6 +846,40 @@
     }
   }
 
+  var ASK = {
+    "en-vi": "Nghe và chọn nghĩa tiếng Việt",
+    "vi-en": "Chọn câu tiếng Anh",
+    "pic-en": "Nhìn hình, chọn từ tiếng Anh",
+    "en-pic": "Nghe và chọn hình đúng"
+  };
+
+  function quizLevelTabs(job) {
+    var items = levelsOf(job)
+      .filter(function (lv) {
+        return cardsOf(job, String(lv.id)).length >= 4;
+      })
+      .map(function (lv) {
+        return { key: String(lv.id), label: lv.title };
+      });
+    if (items.length < 2) return "";
+    items.push({ key: LEVEL_ALL, label: "Tất cả" });
+    var html = '<div class="seg" role="group" aria-label="Cấp từ vựng trong bài">';
+    items.forEach(function (it) {
+      var on = it.key === quiz.level;
+      html +=
+        '<button type="button" class="seg-btn' +
+        (on ? " is-active" : "") +
+        '" data-qlevel="' +
+        it.key +
+        '" aria-pressed="' +
+        (on ? "true" : "false") +
+        '">' +
+        esc(it.label) +
+        "</button>";
+    });
+    return html + "</div>";
+  }
+
   function renderQuiz(job) {
     document.title = job.title + " — Kiểm tra";
     ensureQuiz(job, false);
@@ -520,94 +888,149 @@
       return;
     }
     var q = quiz.questions[quiz.index];
-    var html =
-      '<div class="wrap">' +
-      topbar("#/" + job.id, job.title, "Kiểm tra") +
+    var answered = quiz.picked !== null;
+    var html = '<div class="wrap">' + topbar(job, "#/" + job.id, job.title, "Kiểm tra");
+
+    if (quiz.index === 0 && !answered) {
+      html += '<p class="level-line">Thẻ từ trong bài lấy từ:</p>' + quizLevelTabs(job);
+    } else {
+      html += '<p class="level-line">Từ vựng: <strong>' + esc(levelLabel(job, quiz.level)) + "</strong></p>";
+    }
+
+    html +=
       '<p class="count">Câu ' +
       (quiz.index + 1) +
       " / " +
       quiz.questions.length +
+      " · Đúng " +
+      quiz.score +
       "</p>" +
+      bar(quiz.index + (answered ? 1 : 0), quiz.questions.length, "Tiến độ bài kiểm tra") +
       '<p class="quiz-ask">' +
-      (q.enToVi ? "Nghe và chọn nghĩa tiếng Việt" : "Chọn câu tiếng Anh") +
+      ASK[q.type] +
       "</p>" +
-      '<div class="quiz-prompt">' +
-      (q.enToVi ? speakBtn(q.speak, false) : "") +
-      '<p class="quiz-prompt-text" lang="' +
-      (q.enToVi ? "en" : "vi") +
-      '">' +
-      esc(q.prompt) +
-      "</p></div><div class=\"opts\" role=\"group\" aria-label=\"Đáp án\">";
+      '<div class="quiz-prompt' +
+      (q.type === "pic-en" ? " quiz-prompt-pic" : "") +
+      '">';
+
+    if (q.type === "pic-en") {
+      html += pic(q.icon, "lg");
+    } else {
+      if (q.type !== "vi-en") html += speakBtn(q.en, false);
+      html +=
+        '<p class="quiz-prompt-text" lang="' +
+        (q.type === "vi-en" ? "vi" : "en") +
+        '">' +
+        esc(q.type === "vi-en" ? q.vi : q.en) +
+        "</p>";
+    }
+    html += "</div>";
+
+    var picOpts = q.type === "en-pic";
+    html += '<div class="opts' + (picOpts ? " opts-pic" : "") + '" role="group" aria-label="Đáp án">';
     q.options.forEach(function (opt, i) {
-      var cls = "opt";
-      var disabled = quiz.picked !== null;
-      var isRight = disabled && norm(opt) === norm(q.answer);
-      var isWrong = disabled && quiz.picked === i && norm(opt) !== norm(q.answer);
+      var cls = picOpts ? "opt opt-pic" : "opt";
+      var isRight = answered && opt.key === q.answerKey;
+      var isWrong = answered && quiz.picked === i && opt.key !== q.answerKey;
       if (isRight) cls += " is-right";
       if (isWrong) cls += " is-wrong";
       var prefix = isRight ? "✓ " : isWrong ? "✗ " : i + 1 + ". ";
-      var optLang = q.enToVi ? "vi" : "en";
-      html +=
-        '<button type="button" class="' +
-        cls +
-        '" data-opt="' +
-        i +
-        '"' +
-        (disabled ? " disabled" : "") +
-        '><span class="opt-tag" aria-hidden="true">' +
-        prefix +
-        '</span><span lang="' +
-        optLang +
-        '">' +
-        esc(opt) +
-        "</span></button>";
+      if (picOpts) {
+        html +=
+          '<button type="button" class="' +
+          cls +
+          '" data-opt="' +
+          i +
+          '"' +
+          (answered ? " disabled" : "") +
+          ' aria-label="Hình ' +
+          (i + 1) +
+          ": " +
+          esc(opt.vi) +
+          '"><span class="opt-tag" aria-hidden="true">' +
+          prefix +
+          "</span>" +
+          pic(opt.icon, "opt") +
+          (answered ? '<span class="opt-cap" lang="en">' + esc(opt.en) + "</span>" : "") +
+          "</button>";
+      } else {
+        html +=
+          '<button type="button" class="' +
+          cls +
+          '" data-opt="' +
+          i +
+          '"' +
+          (answered ? " disabled" : "") +
+          '><span class="opt-tag" aria-hidden="true">' +
+          prefix +
+          '</span><span lang="' +
+          (q.type === "en-vi" ? "vi" : "en") +
+          '">' +
+          esc(opt.text) +
+          "</span></button>";
+      }
     });
     html += "</div>";
-    if (quiz.picked !== null) {
-      var correct = norm(q.options[quiz.picked]) === norm(q.answer);
-      var ansLang = q.enToVi ? "vi" : "en";
+
+    if (answered) {
+      var correct = q.options[quiz.picked].key === q.answerKey;
       html +=
         '<div class="feedback ' +
         (correct ? "is-right" : "is-wrong") +
         '" role="status" tabindex="-1">' +
+        (q.kind === "card" ? pic(q.icon, "sm") : "") +
         '<p class="feedback-msg">' +
-        (correct
-          ? "✓ Đúng rồi!"
-          : '✗ Chưa đúng. Đáp án: <span lang="' + ansLang + '">' + esc(q.answer) + "</span>") +
+        (correct ? "✓ Đúng rồi!" : "✗ Chưa đúng. Đáp án:") +
+        '</p><p class="feedback-ans"><span lang="en">' +
+        esc(q.en) +
+        "</span> = " +
+        esc(q.vi) +
         "</p>" +
-        '<p class="say"><span class="say-label">Đọc</span> <span lang="vi">' +
-        esc(q.say) +
-        "</span></p>" +
-        speakBtn(q.speak, true) +
+        sayLine(q.say) +
+        speakBtn(q.en, true) +
         "</div>" +
         '<button type="button" class="primary" data-next>' +
-        (quiz.index + 1 >= quiz.questions.length ? "Xem điểm" : "Câu tiếp") +
+        (quiz.index + 1 >= quiz.questions.length ? "Xem điểm" : "Câu tiếp →") +
         "</button>";
     }
-    html += "</div>";
+    html += "</div>" + tabbar(job, "quiz");
     app.innerHTML = html;
+  }
+
+  function scoreMessage(score, total) {
+    if (score === total) return "Tuyệt vời! Đúng hết.";
+    if (score >= total * 0.8) return "Giỏi lắm!";
+    if (score >= total * 0.5) return "Khá rồi. Xem lại câu sai rồi làm lại nhé.";
+    return "Học lại thẻ và câu, rồi làm lại nhé.";
   }
 
   function renderQuizEnd(job) {
     if (!quiz.saved) {
-      quiz.savedResult = window.Store.saveQuiz(job.id, quiz.score, quiz.questions.length);
+      quiz.savedResult = window.Store.saveQuiz(job.id, quiz.score, quiz.questions.length, quiz.level);
       quiz.saved = true;
     }
     var result = quiz.savedResult;
     var total = quiz.questions.length;
+    var pct = total ? Math.round((quiz.score / total) * 100) : 0;
     var html =
       '<div class="wrap">' +
-      topbar("#/" + job.id, job.title, "Kết quả") +
-      '<p class="score">' +
+      topbar(job, "#/" + job.id, job.title, "Kết quả") +
+      '<div class="score-box' +
+      (pct >= 80 ? " is-good" : pct >= 50 ? " is-ok" : "") +
+      '"><p class="score">' +
       quiz.score +
       "/" +
       total +
-      "</p>" +
+      '</p><p class="score-msg">' +
+      esc(scoreMessage(quiz.score, total)) +
+      "</p></div>" +
       '<p class="lede">Bạn đúng ' +
       quiz.score +
       " / " +
       total +
-      " câu.</p>" +
+      " câu. Từ vựng: " +
+      esc(levelLabel(job, quiz.level)) +
+      ".</p>" +
       '<p class="stats">' +
       (result.lastWasBest ? "Kỷ lục mới! " : "") +
       "Điểm cao nhất: " +
@@ -619,30 +1042,34 @@
       '<button type="button" class="primary" data-retry>Làm lại</button>' +
       '<a class="menu-btn" href="#/' +
       job.id +
-      '">Về phần ' +
+      '"><span class="menu-text"><span>Về phần ' +
       esc(job.title) +
-      "</a></div>";
+      "</span></span></a></div>";
 
     if (quiz.wrong.length) {
       html += '<section class="review-list"><h2>Câu cần xem lại (' + quiz.wrong.length + ")</h2>";
       quiz.wrong.forEach(function (w) {
         html +=
           '<article class="phrase"><div class="phrase-row">' +
-          speakBtn(w.en, false) +
+          (w.kind === "card" ? pic(w.icon, "sm") : speakBtn(w.en, false)) +
           '<div class="phrase-body"><p class="en" lang="en">' +
           esc(w.en) +
           '</p><p class="vi">' +
           esc(w.vi) +
-          '</p><p class="say"><span class="say-label">Đọc</span> <span lang="vi">' +
-          esc(w.say) +
-          "</span></p></div></div></article>";
+          "</p>" +
+          sayLine(w.say) +
+          "</div></div>" +
+          (w.kind === "card" ? speakBtn(w.en, true) : "") +
+          "</article>";
       });
       html += "</section>";
     }
 
-    html += "</div>";
+    html += "</div>" + tabbar(job, "quiz");
     app.innerHTML = html;
   }
+
+  /* ---------- Điều hướng ---------- */
 
   function parseHash() {
     var hash = (location.hash || "#/").replace(/^#/, "");
@@ -669,10 +1096,11 @@
     } else {
       var view = cur.parts[1] || "home";
       if (view === "phrases") renderPhrases(cur.job);
-      else if (view === "cards") renderCards(cur.job);
+      else if (view === "cards") renderCards(cur.job, cur.parts[2]);
       else if (view === "quiz") renderQuiz(cur.job);
       else renderJob(cur.job);
     }
+    document.body.classList.toggle("has-tabbar", !!app.querySelector(".tabbar"));
     window.scrollTo(0, y);
     if (y) {
       window.requestAnimationFrame(function () {
@@ -691,7 +1119,7 @@
   }
 
   function stepCard(dir) {
-    if (!flash || !flash.order.length) return;
+    if (!flash || !flash.order.length || flash.view === "list") return;
     var n = flash.order.length;
     if (dir === "next") flash.index = (flash.index + 1) % n;
     else flash.index = (flash.index - 1 + n) % n;
@@ -740,6 +1168,21 @@
       focusSafe(modalTrigger);
     }
     modalTrigger = null;
+  }
+
+  function updateLearnedCounts(job, kind, store) {
+    if (kind === "phrase") {
+      var phrases = allPhrases(job);
+      var uEl = app.querySelector("[data-unlearned-count]");
+      if (uEl) uEl.textContent = String(phrases.length - countLearned(phrases, store.phrases));
+      return;
+    }
+    var list = flash ? cardsOf(job, flash.level) : job.cards;
+    var lCount = countLearned(list, store.cards);
+    var clEl = app.querySelector("[data-card-learned-count]");
+    var cuEl = app.querySelector("[data-card-unlearned-count]");
+    if (clEl) clEl.textContent = String(lCount);
+    if (cuEl) cuEl.textContent = String(list.length - lCount);
   }
 
   app.addEventListener("click", function (e) {
@@ -792,13 +1235,21 @@
       return;
     }
 
+    var cviewEl = t.closest("[data-cview]");
+    if (cviewEl && flash) {
+      flash.view = cviewEl.getAttribute("data-cview") === "list" ? "list" : "flip";
+      flash.flipped = false;
+      window.Speech.stop();
+      render();
+      return;
+    }
+
     var cfilterEl = t.closest("[data-cfilter]");
-    if (cfilterEl) {
+    if (cfilterEl && flash) {
       var curCf = parseHash();
       if (!curCf.job) return;
-      ensureFlash(curCf.job);
       flash.unlearnedOnly = !flash.unlearnedOnly;
-      flash.order = buildFlashOrder(curCf.job, flash.unlearnedOnly, false);
+      flash.order = buildFlashOrder(curCf.job, flash.level, flash.unlearnedOnly, false);
       flash.index = 0;
       flash.flipped = false;
       render();
@@ -806,11 +1257,10 @@
     }
 
     var cshuffleEl = t.closest("[data-cshuffle]");
-    if (cshuffleEl) {
+    if (cshuffleEl && flash) {
       var curCs = parseHash();
       if (!curCs.job) return;
-      ensureFlash(curCs.job);
-      flash.order = buildFlashOrder(curCs.job, flash.unlearnedOnly, true);
+      flash.order = buildFlashOrder(curCs.job, flash.level, flash.unlearnedOnly, true);
       flash.index = 0;
       flash.flipped = false;
       render();
@@ -838,18 +1288,7 @@
       learned.classList.toggle("is-on", on);
       learned.setAttribute("aria-pressed", on ? "true" : "false");
       learned.textContent = on ? "✓ Đã thuộc" : "Đánh dấu đã thuộc";
-
-      if (kind === "phrase") {
-        var phrases = allPhrases(cur.job);
-        var uEl = app.querySelector("[data-unlearned-count]");
-        if (uEl) uEl.textContent = String(phrases.length - countLearned(phrases, store.phrases));
-      } else {
-        var lCount = countLearned(cur.job.cards, store.cards);
-        var clEl = app.querySelector("[data-card-learned-count]");
-        var cuEl = app.querySelector("[data-card-unlearned-count]");
-        if (clEl) clEl.textContent = String(lCount);
-        if (cuEl) cuEl.textContent = String(cur.job.cards.length - lCount);
-      }
+      updateLearnedCounts(cur.job, kind, store);
       return;
     }
 
@@ -868,6 +1307,9 @@
       );
       var faceEl = flipEl.querySelector(".flash-face");
       if (faceEl) faceEl.innerHTML = flashFaceHtml(card, flash.flipped);
+      flipEl.classList.remove("flip-anim");
+      void flipEl.offsetWidth;
+      flipEl.classList.add("flip-anim");
       return;
     }
 
@@ -877,12 +1319,27 @@
       return;
     }
 
+    var qlevelEl = t.closest("[data-qlevel]");
+    if (qlevelEl) {
+      var curQl = parseHash();
+      if (!curQl.job) return;
+      var lv = validLevel(curQl.job, qlevelEl.getAttribute("data-qlevel"));
+      if (!lv) return;
+      rememberLevel(curQl.job, lv);
+      window.Speech.stop();
+      ensureQuiz(curQl.job, true, lv);
+      render({ keepScroll: true });
+      var again = app.querySelector('[data-qlevel="' + lv + '"]');
+      focusSafe(again);
+      return;
+    }
+
     var opt = t.closest("[data-opt]");
     if (opt && quiz && quiz.picked === null && !quiz.done) {
       var idx = Number(opt.getAttribute("data-opt"));
       var q = quiz.questions[quiz.index];
       quiz.picked = idx;
-      if (norm(q.options[idx]) === norm(q.answer)) {
+      if (q.options[idx].key === q.answerKey) {
         quiz.score += 1;
       } else {
         quiz.wrong.push(q);
@@ -910,7 +1367,7 @@
     if (t.closest("[data-retry]")) {
       window.Speech.stop();
       var curQuiz = parseHash();
-      if (curQuiz.job) ensureQuiz(curQuiz.job, true);
+      if (curQuiz.job) ensureQuiz(curQuiz.job, true, quiz ? quiz.level : null);
       render({ focusHeading: true });
     }
   });

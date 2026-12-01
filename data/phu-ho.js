@@ -8,6 +8,7 @@ window.JOB_DATA["phu-ho"] = {
   situations: [
     {
       id: "nhan-viec",
+      icon: "worker",
       title: "Nhận việc",
       phrases: [
         { id: "ph-nv-01", en: "Hello. I am here for work.", vi: "Xin chào. Tôi đến để làm việc.", say: "he-lô. ai am hia pho quớc." },
@@ -24,6 +25,7 @@ window.JOB_DATA["phu-ho"] = {
     },
     {
       id: "dung-cu",
+      icon: "hammer",
       title: "Hỏi dụng cụ, vật liệu",
       phrases: [
         { id: "ph-dc-01", en: "Where is the hammer?", vi: "Cái búa ở đâu?", say: "que id đơ ham-mơ?" },
@@ -42,6 +44,7 @@ window.JOB_DATA["phu-ho"] = {
     },
     {
       id: "an-toan",
+      icon: "helmet",
       title: "An toàn lao động",
       phrases: [
         { id: "ph-at-01", en: "Be careful!", vi: "Cẩn thận!", say: "bi ké-phơ!" },
@@ -60,6 +63,7 @@ window.JOB_DATA["phu-ho"] = {
     },
     {
       id: "su-co",
+      icon: "danger",
       title: "Báo lỗi, sự cố",
       phrases: [
         { id: "ph-sc-01", en: "Something is wrong.", vi: "Có gì không ổn.", say: "xấm-thinh id rong." },
@@ -78,6 +82,7 @@ window.JOB_DATA["phu-ho"] = {
     },
     {
       id: "gio-lam",
+      icon: "clock",
       title: "Giờ làm và lương",
       phrases: [
         { id: "ph-gl-01", en: "What time do we start?", vi: "Mấy giờ bắt đầu?", say: "quất taim đu qui x-tát?" },
@@ -95,27 +100,65 @@ window.JOB_DATA["phu-ho"] = {
       ]
     }
   ],
+  levels: [
+    { id: 1, title: "Cấp 1", name: "Đồ nghề cơ bản", blurb: "Búa, đinh, gạch, cát, mũ bảo hộ" },
+    { id: 2, title: "Cấp 2", name: "Máy móc, vật liệu thêm", blurb: "Xe rùa, bay, thép, cần cẩu, máy trộn" },
+    { id: 3, title: "Cấp 3", name: "Việc làm, người, an toàn", blurb: "Đào, khiêng, trộn, chủ, kỹ sư, lửa" }
+  ],
   cards: [
-    { id: "ph-c-hammer", en: "hammer", vi: "búa", say: "ham-mơ", icon: "hammer" },
-    { id: "ph-c-nail", en: "nail", vi: "đinh", say: "nêu", icon: "nail" },
-    { id: "ph-c-drill", en: "drill", vi: "máy khoan", say: "đriu", icon: "drill" },
-    { id: "ph-c-saw", en: "saw", vi: "cưa", say: "xo", icon: "saw" },
-    { id: "ph-c-shovel", en: "shovel", vi: "xẻng", say: "sấ-vơ", icon: "shovel" },
-    { id: "ph-c-brick", en: "brick", vi: "gạch", say: "bríc", icon: "brick" },
-    { id: "ph-c-cement", en: "cement", vi: "xi măng", say: "xi-mén", icon: "cement" },
-    { id: "ph-c-sand", en: "sand", vi: "cát", say: "xan", icon: "sand" },
-    { id: "ph-c-helmet", en: "helmet", vi: "mũ bảo hộ", say: "heo-mét", icon: "helmet" },
-    { id: "ph-c-gloves", en: "gloves", vi: "găng tay bảo hộ", say: "g-lấp", icon: "gloves" },
-    { id: "ph-c-boots", en: "boots", vi: "ủng", say: "bút", icon: "boots" },
-    { id: "ph-c-mask", en: "mask", vi: "khẩu trang", say: "mát", icon: "mask" },
-    { id: "ph-c-ladder", en: "ladder", vi: "thang", say: "la-đơ", icon: "ladder" },
-    { id: "ph-c-bucket", en: "bucket", vi: "xô", say: "bấ-kít", icon: "bucket" },
-    { id: "ph-c-wall", en: "wall", vi: "tường", say: "quo", icon: "wall" },
-    { id: "ph-c-floor", en: "floor", vi: "sàn", say: "ph-lo", icon: "floor" },
-    { id: "ph-c-roof", en: "roof", vi: "mái nhà", say: "rúp", icon: "roof" },
-    { id: "ph-c-paint", en: "paint", vi: "sơn", say: "pên", icon: "paint" },
-    { id: "ph-c-wood", en: "wood", vi: "gỗ", say: "quút", icon: "wood" },
-    { id: "ph-c-wire", en: "wire", vi: "dây điện", say: "quai-ơ", icon: "wire" },
-    { id: "ph-c-water", en: "water", vi: "nước", say: "quó-tơ", icon: "water" }
+    { id: "ph-c-hammer", level: 1, en: "hammer", vi: "búa", say: "ham-mơ", icon: "hammer" },
+    { id: "ph-c-nail", level: 1, en: "nail", vi: "đinh", say: "nêu", icon: "nail" },
+    { id: "ph-c-drill", level: 1, en: "drill", vi: "máy khoan", say: "đriu", icon: "drill" },
+    { id: "ph-c-saw", level: 1, en: "saw", vi: "cưa", say: "xo", icon: "saw" },
+    { id: "ph-c-shovel", level: 1, en: "shovel", vi: "xẻng", say: "sấ-vơ", icon: "shovel" },
+    { id: "ph-c-brick", level: 1, en: "brick", vi: "gạch", say: "bríc", icon: "brick" },
+    { id: "ph-c-cement", level: 1, en: "cement", vi: "xi măng", say: "xi-mén", icon: "cement" },
+    { id: "ph-c-sand", level: 1, en: "sand", vi: "cát", say: "xan", icon: "sand" },
+    { id: "ph-c-helmet", level: 1, en: "helmet", vi: "mũ bảo hộ", say: "heo-mét", icon: "helmet" },
+    { id: "ph-c-gloves", level: 1, en: "gloves", vi: "găng tay bảo hộ", say: "g-lấp", icon: "gloves" },
+    { id: "ph-c-boots", level: 1, en: "boots", vi: "ủng", say: "bút", icon: "boots" },
+    { id: "ph-c-mask", level: 1, en: "mask", vi: "khẩu trang", say: "mát", icon: "mask" },
+    { id: "ph-c-ladder", level: 1, en: "ladder", vi: "thang", say: "la-đơ", icon: "ladder" },
+    { id: "ph-c-bucket", level: 1, en: "bucket", vi: "xô", say: "bấ-kít", icon: "bucket" },
+    { id: "ph-c-wall", level: 1, en: "wall", vi: "tường", say: "quo", icon: "wall" },
+    { id: "ph-c-floor", level: 1, en: "floor", vi: "sàn", say: "ph-lo", icon: "floor" },
+    { id: "ph-c-roof", level: 1, en: "roof", vi: "mái nhà", say: "rúp", icon: "roof" },
+    { id: "ph-c-paint", level: 1, en: "paint", vi: "sơn", say: "pên", icon: "paint" },
+    { id: "ph-c-wood", level: 1, en: "wood", vi: "gỗ", say: "quút", icon: "wood" },
+    { id: "ph-c-wire", level: 1, en: "wire", vi: "dây điện", say: "quai-ơ", icon: "wire" },
+    { id: "ph-c-water", level: 1, en: "water", vi: "nước", say: "quó-tơ", icon: "water" },
+    { id: "ph-c-screw", level: 2, en: "screw", vi: "ốc vít", say: "x-cru", icon: "screw" },
+    { id: "ph-c-screwdriver", level: 2, en: "screwdriver", vi: "tua vít", say: "x-cru-đrai-vơ", icon: "screwdriver" },
+    { id: "ph-c-tape", level: 2, en: "tape measure", vi: "thước cuộn", say: "tếp me-giơ", icon: "tape" },
+    { id: "ph-c-wheelbarrow", level: 2, en: "wheelbarrow", vi: "xe rùa", say: "quiu-be-rô", icon: "wheelbarrow" },
+    { id: "ph-c-trowel", level: 2, en: "trowel", vi: "cái bay (xây)", say: "trao-ơ", icon: "trowel" },
+    { id: "ph-c-concrete", level: 2, en: "concrete", vi: "bê tông", say: "can-c-rít", icon: "concrete" },
+    { id: "ph-c-steel", level: 2, en: "steel", vi: "thép", say: "x-tiu", icon: "steel" },
+    { id: "ph-c-rope", level: 2, en: "rope", vi: "dây thừng", say: "rốp", icon: "rope" },
+    { id: "ph-c-glass", level: 2, en: "glass", vi: "kính", say: "g-lát", icon: "glass" },
+    { id: "ph-c-door", level: 2, en: "door", vi: "cửa", say: "đo", icon: "door" },
+    { id: "ph-c-window", level: 2, en: "window", vi: "cửa sổ", say: "quin-đô", icon: "window" },
+    { id: "ph-c-crane", level: 2, en: "crane", vi: "cần cẩu", say: "c-rên", icon: "crane" },
+    { id: "ph-c-truck", level: 2, en: "truck", vi: "xe tải", say: "trấc", icon: "truck" },
+    { id: "ph-c-mixer", level: 2, en: "mixer", vi: "máy trộn", say: "míc-xơ", icon: "mixer" },
+    { id: "ph-c-stone", level: 2, en: "stone", vi: "đá", say: "x-tôn", icon: "stone" },
+    { id: "ph-c-broom", level: 2, en: "broom", vi: "chổi", say: "b-rum", icon: "broom" },
+    { id: "ph-c-pliers", level: 2, en: "pliers", vi: "cái kìm", say: "p-lai-ơ", icon: "pliers" },
+    { id: "ph-c-dig", level: 3, en: "dig", vi: "đào", say: "đíc", icon: "dig" },
+    { id: "ph-c-carry", level: 3, en: "carry", vi: "khiêng, vác", say: "ke-ri", icon: "carry" },
+    { id: "ph-c-mix", level: 3, en: "mix", vi: "trộn", say: "míc", icon: "mix" },
+    { id: "ph-c-cut", level: 3, en: "cut", vi: "cắt", say: "cất", icon: "cut" },
+    { id: "ph-c-build", level: 3, en: "build", vi: "xây", say: "biu", icon: "build" },
+    { id: "ph-c-clean", level: 3, en: "clean", vi: "dọn sạch", say: "c-lin", icon: "clean" },
+    { id: "ph-c-push", level: 3, en: "push", vi: "đẩy", say: "pút", icon: "push" },
+    { id: "ph-c-pull", level: 3, en: "pull", vi: "kéo", say: "pu", icon: "pull" },
+    { id: "ph-c-worker", level: 3, en: "worker", vi: "công nhân", say: "quớc-cơ", icon: "worker" },
+    { id: "ph-c-engineer", level: 3, en: "engineer", vi: "kỹ sư", say: "en-gi-nia", icon: "engineer" },
+    { id: "ph-c-boss", level: 3, en: "boss", vi: "chủ, sếp", say: "bót", icon: "boss" },
+    { id: "ph-c-fire", level: 3, en: "fire", vi: "lửa, cháy", say: "phai-ơ", icon: "fire" },
+    { id: "ph-c-danger", level: 3, en: "danger", vi: "nguy hiểm", say: "đên-giơ", icon: "danger" },
+    { id: "ph-c-heavy", level: 3, en: "heavy", vi: "nặng", say: "he-vi", icon: "heavy" },
+    { id: "ph-c-break", level: 3, en: "break", vi: "giờ nghỉ", say: "brếc", icon: "break" },
+    { id: "ph-c-hurt", level: 3, en: "hurt", vi: "bị thương, đau", say: "hớt", icon: "hurt" }
   ]
 };

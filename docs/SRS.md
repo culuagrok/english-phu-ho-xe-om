@@ -17,14 +17,20 @@ Mục đích: nói được câu ngắn lúc làm việc. Giao diện toàn ti�
 | `phu-ho` | Phụ hồ | Nhận việc; Hỏi dụng cụ, vật liệu; An toàn lao động; Báo lỗi, sự cố; Giờ làm và lương |
 | `xe-om` | Xe ôm | Đón khách; Hỏi đường, chỉ đường; Báo giá; Chờ khách; Thanh toán; Khách nước ngoài |
 
-Hiện tại: phụ hồ 58 câu và 21 thẻ; xe ôm 72 câu và 20 thẻ. Mỗi tình huống 10–12 câu.
+Hiện tại: phụ hồ 58 câu và 54 thẻ; xe ôm 72 câu và 52 thẻ. Mỗi tình huống 10–12 câu. Thẻ chia 3 cấp:
+
+| Nghề | Cấp 1 | Cấp 2 | Cấp 3 |
+|---|---|---|---|
+| Phụ hồ | Đồ nghề cơ bản (21) | Máy móc, vật liệu thêm (17) | Việc làm, người, an toàn (16) |
+| Xe ôm | Đường đi và tiền (20) | Địa điểm trong phố (16) | Trên đường, giờ giấc (16) |
 
 Một trang `index.html`. Điều hướng bằng hash, không có trang HTML riêng:
 
 - `#/` trang chủ
 - `#/phu-ho` và `#/xe-om` — menu của nghề
 - `#/<id>/phrases` câu giao tiếp
-- `#/<id>/cards` thẻ từ
+- `#/<id>/cards` thẻ từ (cấp đã chọn lần trước, mặc định Cấp 1)
+- `#/<id>/cards/<cấp>` thẻ từ của một cấp: `1`, `2`, `3` hoặc `all`. Cấp lạ thì dùng cấp đã lưu
 - `#/<id>/quiz` kiểm tra
 
 Hash lạ hoặc nghề không có trong `window.JOB_DATA` thì về trang chủ.
@@ -33,7 +39,11 @@ Hash lạ hoặc nghề không có trong `window.JOB_DATA` thì về trang chủ
 
 ### 3.1 Trang chủ
 
-Hai nút lớn, một cho mỗi nghề. Không đăng nhập. Dòng chữ nói rõ máy chỉ lưu bài trên điện thoại.
+Hai nút lớn, một cho mỗi nghề, có hình và thanh «Đã thuộc x/y». Ba bước học ngắn. Không đăng nhập. Dòng chữ nói rõ máy chỉ lưu bài trên điện thoại.
+
+Trang trong nghề có thanh tab cố định ở đáy: **Bài**, **Câu**, **Thẻ từ**, **Kiểm tra** (mỗi tab ≥ 60px cao). Thanh trên mang màu nghề, nút ← về trang trước.
+
+Menu nghề: thanh tiến độ câu và thẻ, điểm cao nhất, danh sách **Học từ theo cấp** (mỗi cấp: hình, tên, số đã thuộc, điểm kiểm tra cao nhất của cấp đó), rồi ba nút Luyện tập.
 
 ### 3.2 Câu giao tiếp
 
@@ -61,20 +71,27 @@ Nút Nghe có trên từng câu, trên thẻ từ (đọc tiếng Anh của th�
 
 ### 3.4 Thẻ từ
 
-Một thẻ một lần. Mặt trước: hình + từ tiếng Anh. Bấm thẻ thì lật sang nghĩa tiếng Việt + phiên âm. **Trước** / **Sau** đi vòng. Nút Nghe không được lật thẻ. Đánh dấu đã thuộc giống câu.
+Trên cùng chọn cấp (Cấp 1, Cấp 2, Cấp 3, Tất cả). Cấp chọn được lưu ở `level`. Hai cách xem:
 
-Hình hiện tại là SVG tự vẽ trong `js/icons.js` (`window.ICONS`). Thiếu khóa thì hiện chữ cái đầu. Được phép thêm emoji, hoặc ảnh có giấy phép rõ, **đặt trong repo** và ghi nguồn. Cấm hotlink. Cấm ảnh không rõ bản quyền.
+- **Lật thẻ**: một thẻ một lần. Mặt trước: hình lớn + từ tiếng Anh. Bấm thẻ thì lật sang hình nhỏ + nghĩa tiếng Việt + phiên âm. **Trước** / **Sau** đi vòng, vuốt trái/phải cũng được. Nút Nghe không được lật thẻ. Lọc chưa thuộc, xáo, tốc độ đọc nằm dưới thẻ.
+- **Bảng từ**: mọi thẻ của cấp, mỗi dòng có hình, tiếng Anh, nghĩa, phiên âm, nút Nghe và nút đã thuộc.
+
+Đánh dấu đã thuộc giống câu. Thuộc hết một cấp thì có nút sang cấp sau.
+
+Hình hiện tại là SVG tự vẽ, có màu, trong `js/icons.js` (`window.ICONS`). Mỗi thẻ trong một nghề dùng một hình khác nhau. Thiếu khóa thì hiện chữ cái đầu. Được phép thêm emoji, hoặc ảnh có giấy phép rõ, **đặt trong repo** và ghi nguồn. Cấm hotlink. Cấm ảnh không rõ bản quyền.
 
 ### 3.5 Kiểm tra
 
 `makeQuiz` trong `js/app.js`. Không có ngân hàng câu riêng.
 
-- 10 câu: 5 thẻ + 5 câu của **đúng nghề đó**, xáo
-- Câu chẵn: thấy (và nghe) tiếng Anh, chọn nghĩa tiếng Việt
-- Câu lẻ: thấy tiếng Việt, chọn tiếng Anh
-- 4 lựa chọn. Nhiễu lấy trong cùng nghề, ưu tiên chuỗi dài gần đáp án
-- Chọn xong chấm ngay: «Đúng rồi!» hoặc «Chưa đúng. Đáp án: …», tô đáp án đúng, không cho chọn lại
-- Hết bài: điểm `đúng/10`, nút **Làm lại** (bộ câu mới), nút về menu nghề
+- Câu 1 chưa trả lời thì chọn được cấp thẻ: Cấp 1, 2, 3 hoặc Tất cả. Mặc định là cấp đã lưu. Đổi cấp là ra bài mới
+- 10 câu: 5 thẻ của cấp đã chọn + 5 câu của **đúng nghề đó**, xáo. Ưu tiên mục chưa thuộc
+- Câu giao tiếp: câu chẵn thấy (và nghe) tiếng Anh, chọn nghĩa tiếng Việt; câu lẻ thấy tiếng Việt, chọn tiếng Anh
+- Thẻ từ trộn ba dạng: nghe tiếng Anh chọn nghĩa; **nhìn hình** chọn từ tiếng Anh; nghe/đọc từ tiếng Anh rồi **chọn hình** (lưới 2×2)
+- 4 lựa chọn. Nhiễu lấy trong cùng nghề (thẻ ưu tiên cùng cấp), ưu tiên chuỗi dài gần đáp án, câu hỏi hình không có hai hình trùng
+- Có thanh tiến độ và số câu đúng
+- Chọn xong chấm ngay: «Đúng rồi!» hoặc «Chưa đúng. Đáp án:» kèm `tiếng Anh = nghĩa`, phiên âm, nút Nghe, tô đáp án đúng, không cho chọn lại. Câu chọn hình thì hiện chữ dưới mỗi hình
+- Hết bài: điểm `đúng/10` với lời khen theo điểm, nút **Làm lại** (bộ câu mới, cùng cấp), nút về menu nghề, danh sách câu sai
 - Điểm cao nhất chỉ tăng khi số câu đúng lớn hơn lần trước. «Kỷ lục mới!» chỉ khi điểm mới cao hơn và lớn hơn 0
 
 Rời `#/.../quiz` thì hủy bài đang làm.
@@ -90,9 +107,13 @@ Rời `#/.../quiz` thì hủy bài đang làm.
   "bestCorrect": 8,
   "bestTotal": 10,
   "lastCorrect": 8,
-  "lastTotal": 10
+  "lastTotal": 10,
+  "level": "2",
+  "levelBest": { "2": 8, "all": 7 }
 }
 ```
+
+`level` là cấp thẻ chọn gần nhất (`"1"`, `"2"`, `"3"` hoặc `"all"`). `levelBest` là số câu đúng cao nhất theo cấp. Bản cũ không có hai trường này vẫn đọc được.
 
 `phrases` và `cards` chỉ chứa `id` đã thuộc. Đổi `id` trong data là máy coi như mục mới. `localStorage` lỗi thì trang vẫn chạy, chỉ không nhớ được. Menu nghề hiện số đã thuộc và điểm cao nhất (chưa làm thì «Chưa làm»).
 
@@ -103,8 +124,8 @@ Rời `#/.../quiz` thì hủy bài đang làm.
 - `body` 18px. Không chữ nội dung nhỏ hơn 18px.
 - Nút và liên kết bấm được: cạnh ngắn nhất ≥ 48px. Nút Nghe đang 76×76px (bản rộng cao ≥ 64px).
 - Bố cục một cột, `max-width` 640px, không tràn ngang ở 360px.
-- Nhẹ. Bản 1 khoảng 55 KB chưa nén. Đường dẫn tương đối (`css/style.css`, `data/phu-ho.js`, …) để chạy dưới `/english-phu-ho-xe-om/`.
-- `index.html` gắn `?v=1`. Sửa CSS, JS hoặc data thì tăng số này, nếu không điện thoại giữ bản cũ.
+- Nhẹ. Bản 1 khoảng 55 KB chưa nén; sau đợt cấp độ và hình màu khoảng 120 KB chưa nén, không ảnh, không font. Đường dẫn tương đối (`css/style.css`, `data/phu-ho.js`, …) để chạy dưới `/english-phu-ho-xe-om/`.
+- `index.html` gắn `?v=` (hiện `?v=8`, trùng `VERSION` trong `sw.js`). Sửa CSS, JS hoặc data thì tăng số này, nếu không điện thoại giữ bản cũ.
 - Cần JavaScript. Tắt JS thì hiện câu nhắc bật lại. Không thu script bên thứ ba.
 
 ## 5. Ràng buộc cứng
@@ -125,9 +146,13 @@ window.JOB_DATA["phu-ho"] = {
   title: "Phụ hồ",
   kicker: "Dòng nhỏ trên nút",
   intro: "Một câu giới thiệu",
+  levels: [
+    { id: 1, title: "Cấp 1", name: "Đồ nghề cơ bản", blurb: "Búa, đinh, gạch" }
+  ],
   situations: [
     {
       id: "nhan-viec",
+      icon: "worker",
       title: "Nhận việc",
       phrases: [
         { id: "ph-nv-01", en: "I can start today.", vi: "Hôm nay tôi làm được.", say: "ai can x-tát tơ-đây." }
@@ -135,12 +160,12 @@ window.JOB_DATA["phu-ho"] = {
     }
   ],
   cards: [
-    { id: "ph-c-hammer", en: "hammer", vi: "búa", say: "ham-mơ", icon: "hammer" }
+    { id: "ph-c-hammer", level: 1, en: "hammer", vi: "búa", say: "ham-mơ", icon: "hammer" }
   ]
 };
 ```
 
-`id` không trùng trong nghề đó. `icon` là khóa trong `js/icons.js`.
+`id` không trùng trong nghề đó. `icon` là khóa trong `js/icons.js`, không trùng giữa các thẻ của một nghề. `level` là `id` trong `levels`; thiếu thì coi là cấp 1. Mỗi cấp cần ít nhất 4 thẻ. `icon` của tình huống là tùy chọn.
 
 Phiên âm là chữ Việt để đọc ra gần tiếng Anh Mỹ. Không chắc thì rút câu tiếng Anh, không bịa âm. Quy ước đang dùng:
 
@@ -162,7 +187,7 @@ Phiên âm là chữ Việt để đọc ra gần tiếng Anh Mỹ. Không chắ
 Đạt khi, trên URL Pages thật, màn rộng khoảng 360px:
 
 1. Trang chủ tải, hai nút Phụ hồ và Xe ôm, không lỗi console, không request ra ngoài.
-2. Mỗi nghề mở được ba phần. Câu hiện đủ `en`, `vi`, `say`.
+2. Mỗi nghề mở được ba phần, thanh tab dưới chuyển được. Câu hiện đủ `en`, `vi`, `say`. Thẻ đổi được cấp và cách xem.
 3. Nút Nghe gọi `speechSynthesis.speak` với `en-US` và rate 0.85, không lỗi. Máy không đọc được thì hiện câu phiên âm ở mục 3.3.
 4. Thẻ lật được từ tiếng Anh sang tiếng Việt + phiên âm, rồi lật lại.
 5. Kiểm tra chấm từng câu, hết bài có điểm, **Làm lại** chơi lại được. `localStorage` khóa `ehpxo:v1:<id>` có `bestCorrect` và mục đã thuộc đúng nghề, hai nghề không trộn.

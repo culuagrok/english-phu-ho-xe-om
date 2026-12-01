@@ -1,5 +1,5 @@
 /* Cache offline tối giản. Luôn tăng VERSION cùng lúc với ?v= trong index.html. */
-var VERSION = "7";
+var VERSION = "8";
 var CACHE = "ehpxo-v" + VERSION;
 var ASSETS = [
   "./",

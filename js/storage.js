@@ -4,7 +4,7 @@
   var PREFIX = "ehpxo:v1:";
 
   function empty() {
-    return { phrases: {}, cards: {}, bestCorrect: null, bestTotal: null };
+    return { phrases: {}, cards: {}, bestCorrect: null, bestTotal: null, lastCorrect: null, lastTotal: null, level: null, levelBest: {} };
   }
 
   function load(id) {
@@ -19,6 +19,8 @@
       if (typeof data.bestTotal !== "number") data.bestTotal = null;
       if (typeof data.lastCorrect !== "number") data.lastCorrect = null;
       if (typeof data.lastTotal !== "number") data.lastTotal = null;
+      if (typeof data.level !== "string") data.level = null;
+      data.levelBest = data.levelBest && typeof data.levelBest === "object" ? data.levelBest : {};
       return data;
     } catch (e) {
       return empty();
@@ -32,13 +34,17 @@
     return data;
   }
 
-  function saveQuiz(id, correct, total) {
+  function saveQuiz(id, correct, total, level) {
     var data = load(id);
     var prev = data.bestCorrect;
     var better = prev === null || correct > prev;
     if (better) {
       data.bestCorrect = correct;
       data.bestTotal = total;
+    }
+    if (level) {
+      var lb = data.levelBest[level];
+      if (typeof lb !== "number" || correct > lb) data.levelBest[level] = correct;
     }
     data.lastCorrect = correct;
     data.lastTotal = total;

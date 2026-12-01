@@ -4,13 +4,13 @@ Trang tĩnh, tiếng Việt, cho điện thoại. Hai nghề: **phụ hồ** và
 
 Tài liệu cho người sửa bài và cho agent: `AGENTS.md`, `docs/SRS.md`, `docs/PLAN.md`, `docs/TASKS.md`.
 
-Bản 1 có 52 câu và 21 thẻ cho phụ hồ, 64 câu và 20 thẻ cho xe ôm.
+Hiện có 58 câu và 54 thẻ cho phụ hồ, 72 câu và 52 thẻ cho xe ôm. Thẻ chia 3 cấp (Cấp 1 cơ bản → Cấp 3).
 
 Mỗi nghề có ba phần:
 
 - **Câu giao tiếp** — tiếng Anh, nghĩa tiếng Việt, phiên âm kiểu Việt, nút Nghe
-- **Thẻ từ** — hình vẽ + tiếng Anh, bấm để lật
-- **Kiểm tra** — 10 câu, chấm ngay, lưu điểm cao nhất trên máy
+- **Thẻ từ** — chọn cấp, hình vẽ màu + tiếng Anh, bấm để lật, hoặc xem dạng bảng từ
+- **Kiểm tra** — 10 câu, có câu nhìn hình và chọn hình, chấm ngay, lưu điểm cao nhất trên máy
 
 Không cần đăng nhập, không quảng cáo, không gửi dữ liệu đi. Điểm và câu đã thuộc chỉ nằm trong `localStorage` của trình duyệt.
 
@@ -54,6 +54,7 @@ window.JOB_DATA["phu-ho"] = {
   cards: [
     {
       id: "ph-c-hammer",
+      level: 1,                    // id trong levels (Cấp 1, 2, 3)
       en: "hammer",
       vi: "búa",
       say: "ham-mơ",
@@ -65,9 +66,11 @@ window.JOB_DATA["phu-ho"] = {
 
 `id` của câu và thẻ dùng để nhớ “đã thuộc”. Đổi `id` là máy tính như một câu mới.
 
+Mỗi nghề có `levels: [{ id: 1, title: "Cấp 1", name: "...", blurb: "..." }, ...]`. Mỗi cấp cần ít nhất 4 thẻ, mỗi thẻ một hình riêng. Chạy `node scripts/check-data.mjs` để kiểm tra.
+
 Hình chỉ là SVG tự vẽ trong `js/icons.js`, hoặc có thể thêm emoji vào thẻ nếu cần — không gắn link ảnh ngoài, không ảnh không rõ bản quyền.
 
-Quiz lấy 5 thẻ + 5 câu trong nghề đó. Không có danh sách câu hỏi riêng.
+Quiz lấy 5 thẻ (của cấp đang chọn) + 5 câu trong nghề đó. Không có danh sách câu hỏi riêng.
 
 ## Phiên âm
 

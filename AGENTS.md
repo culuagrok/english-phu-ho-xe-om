@@ -22,15 +22,16 @@ Trang sống: <https://culuagrok.github.io/english-phu-ho-xe-om/>. Repo chỉ �
 | `docs/` | SRS, lộ trình, việc. Không phải giao diện |
 | `3d/` | Bản 3D thử nghiệm: `app.js` (camera, bảng), `worlds.js` (2 cảnh), `kit.js` (người, xe, texture), `quests.js` (kịch bản, chỉ trỏ `id` câu trong `data/`). Three.js để sẵn ở `3d/vendor/`. `?v=` riêng trong `3d/index.html` và trong các dòng `import` |
 
-Hash: `#/`, `#/phu-ho`, `#/phu-ho/phrases`, `#/phu-ho/cards`, `#/phu-ho/quiz`, và tương tự `xe-om`.
+Hash: `#/`, `#/phu-ho`, `#/phu-ho/phrases`, `#/phu-ho/cards`, `#/phu-ho/cards/2` (cấp `1`/`2`/`3`/`all`), `#/phu-ho/quiz`, và tương tự `xe-om`.
 
 ## Thêm câu hoặc thẻ
 
 Chỉ sửa file trong `data/`. Không sửa `js/app.js` nếu không đổi hành vi. Mẫu và quy ước phiên âm nằm ở `docs/SRS.md`.
 
 - `id` không trùng trong nghề. `id` đang được lưu «đã thuộc»; đổi `id` là mất dấu cũ.
-- Thẻ cần `icon` có trong `js/icons.js`. Hình là SVG tự vẽ, emoji, hoặc ảnh có giấy phép rõ **nằm trong repo** kèm nguồn. Không hotlink.
-- Sửa xong thì tăng `?v=` trong `index.html`.
+- Thẻ cần `level` (có trong `levels` của nghề) và `icon` có trong `js/icons.js`, không trùng hình trong nghề. Chạy `node scripts/check-data.mjs`.
+- Hình là SVG tự vẽ, emoji, hoặc ảnh có giấy phép rõ **nằm trong repo** kèm nguồn. Không hotlink.
+- Sửa xong thì tăng `?v=` trong `index.html` và `VERSION` trong `sw.js` cùng số.
 
 ## Cách viết mã
 

@@ -8,6 +8,7 @@ window.JOB_DATA["xe-om"] = {
   situations: [
     {
       id: "don-khach",
+      icon: "motorbike",
       title: "Đón khách",
       phrases: [
         { id: "xo-dk-01", en: "Hello!", vi: "Xin chào!", say: "he-lô!" },
@@ -26,6 +27,7 @@ window.JOB_DATA["xe-om"] = {
     },
     {
       id: "hoi-duong",
+      icon: "map",
       title: "Hỏi đường, chỉ đường",
       phrases: [
         { id: "xo-hd-01", en: "Go straight.", vi: "Đi thẳng.", say: "gô x-trết." },
@@ -44,6 +46,7 @@ window.JOB_DATA["xe-om"] = {
     },
     {
       id: "bao-gia",
+      icon: "money",
       title: "Báo giá",
       phrases: [
         { id: "xo-bg-01", en: "How much?", vi: "Bao nhiêu tiền?", say: "hao mất?" },
@@ -62,6 +65,7 @@ window.JOB_DATA["xe-om"] = {
     },
     {
       id: "cho-khach",
+      icon: "wait",
       title: "Chờ khách",
       phrases: [
         { id: "xo-ck-01", en: "Please wait a minute.", vi: "Làm ơn chờ một phút.", say: "p-lít quết ơ mi-nít." },
@@ -80,6 +84,7 @@ window.JOB_DATA["xe-om"] = {
     },
     {
       id: "thanh-toan",
+      icon: "cash",
       title: "Thanh toán",
       phrases: [
         { id: "xo-tt-01", en: "How do you want to pay?", vi: "Anh/chị trả bằng gì?", say: "hao đu iu quón tu pây?" },
@@ -98,6 +103,7 @@ window.JOB_DATA["xe-om"] = {
     },
     {
       id: "khach-nuoc-ngoai",
+      icon: "passenger",
       title: "Khách nước ngoài",
       phrases: [
         { id: "xo-nn-01", en: "Nice to meet you.", vi: "Rất vui được gặp anh/chị.", say: "nai tu mít iu." },
@@ -115,26 +121,63 @@ window.JOB_DATA["xe-om"] = {
       ]
     }
   ],
+  levels: [
+    { id: 1, title: "Cấp 1", name: "Đường đi và tiền", blurb: "Trái, phải, dừng, gần, xa, tiền mặt" },
+    { id: 2, title: "Cấp 2", name: "Địa điểm trong phố", blurb: "Trường, ga, công viên, hẻm, vòng xoay" },
+    { id: 3, title: "Cấp 3", name: "Trên đường, giờ giấc", blurb: "Mưa, áo mưa, nhanh, chậm, trễ, ban đêm" }
+  ],
   cards: [
-    { id: "xo-c-left", en: "left", vi: "trái", say: "lép", icon: "left" },
-    { id: "xo-c-right", en: "right", vi: "phải", say: "rai", icon: "right" },
-    { id: "xo-c-straight", en: "straight", vi: "thẳng", say: "x-trết", icon: "straight" },
-    { id: "xo-c-stop", en: "stop", vi: "dừng", say: "x-tóp", icon: "stop" },
-    { id: "xo-c-near", en: "near", vi: "gần", say: "nia", icon: "near" },
-    { id: "xo-c-far", en: "far", vi: "xa", say: "pha", icon: "far" },
-    { id: "xo-c-hotel", en: "hotel", vi: "khách sạn", say: "hô-teo", icon: "hotel" },
-    { id: "xo-c-airport", en: "airport", vi: "sân bay", say: "e-pót", icon: "airport" },
-    { id: "xo-c-hospital", en: "hospital", vi: "bệnh viện", say: "hót-pi-tơ", icon: "hospital" },
-    { id: "xo-c-market", en: "market", vi: "chợ", say: "ma-kít", icon: "market" },
-    { id: "xo-c-cash", en: "cash", vi: "tiền mặt", say: "két", icon: "cash" },
-    { id: "xo-c-card", en: "card", vi: "thẻ", say: "cát", icon: "card" },
-    { id: "xo-c-meter", en: "meter", vi: "đồng hồ tính tiền", say: "mi-tơ", icon: "meter" },
-    { id: "xo-c-helmet", en: "helmet", vi: "mũ bảo hiểm", say: "heo-mét", icon: "helmet" },
-    { id: "xo-c-map", en: "map", vi: "bản đồ", say: "máp", icon: "map" },
-    { id: "xo-c-corner", en: "corner", vi: "góc đường", say: "co-nơ", icon: "corner" },
-    { id: "xo-c-bridge", en: "bridge", vi: "cầu", say: "brít", icon: "bridge" },
-    { id: "xo-c-street", en: "street", vi: "đường", say: "x-trít", icon: "street" },
-    { id: "xo-c-money", en: "money", vi: "tiền", say: "mấ-ni", icon: "money" },
-    { id: "xo-c-change", en: "change", vi: "tiền thối", say: "chên", icon: "change" }
+    { id: "xo-c-left", level: 1, en: "left", vi: "trái", say: "lép", icon: "left" },
+    { id: "xo-c-right", level: 1, en: "right", vi: "phải", say: "rai", icon: "right" },
+    { id: "xo-c-straight", level: 1, en: "straight", vi: "thẳng", say: "x-trết", icon: "straight" },
+    { id: "xo-c-stop", level: 1, en: "stop", vi: "dừng", say: "x-tóp", icon: "stop" },
+    { id: "xo-c-near", level: 1, en: "near", vi: "gần", say: "nia", icon: "near" },
+    { id: "xo-c-far", level: 1, en: "far", vi: "xa", say: "pha", icon: "far" },
+    { id: "xo-c-hotel", level: 1, en: "hotel", vi: "khách sạn", say: "hô-teo", icon: "hotel" },
+    { id: "xo-c-airport", level: 1, en: "airport", vi: "sân bay", say: "e-pót", icon: "airport" },
+    { id: "xo-c-hospital", level: 1, en: "hospital", vi: "bệnh viện", say: "hót-pi-tơ", icon: "hospital" },
+    { id: "xo-c-market", level: 1, en: "market", vi: "chợ", say: "ma-kít", icon: "market" },
+    { id: "xo-c-cash", level: 1, en: "cash", vi: "tiền mặt", say: "két", icon: "cash" },
+    { id: "xo-c-card", level: 1, en: "card", vi: "thẻ", say: "cát", icon: "card" },
+    { id: "xo-c-meter", level: 1, en: "meter", vi: "đồng hồ tính tiền", say: "mi-tơ", icon: "meter" },
+    { id: "xo-c-helmet", level: 1, en: "helmet", vi: "mũ bảo hiểm", say: "heo-mét", icon: "moto-helmet" },
+    { id: "xo-c-map", level: 1, en: "map", vi: "bản đồ", say: "máp", icon: "map" },
+    { id: "xo-c-corner", level: 1, en: "corner", vi: "góc đường", say: "co-nơ", icon: "corner" },
+    { id: "xo-c-bridge", level: 1, en: "bridge", vi: "cầu", say: "brít", icon: "bridge" },
+    { id: "xo-c-street", level: 1, en: "street", vi: "đường", say: "x-trít", icon: "street" },
+    { id: "xo-c-money", level: 1, en: "money", vi: "tiền", say: "mấ-ni", icon: "money" },
+    { id: "xo-c-change", level: 1, en: "change", vi: "tiền thối", say: "chên", icon: "change" },
+    { id: "xo-c-school", level: 2, en: "school", vi: "trường học", say: "x-cu", icon: "school" },
+    { id: "xo-c-station", level: 2, en: "station", vi: "nhà ga, bến xe", say: "x-tê-sơn", icon: "station" },
+    { id: "xo-c-bus-stop", level: 2, en: "bus stop", vi: "trạm xe buýt", say: "bất x-tóp", icon: "bus-stop" },
+    { id: "xo-c-park", level: 2, en: "park", vi: "công viên", say: "pác", icon: "park" },
+    { id: "xo-c-mall", level: 2, en: "mall", vi: "trung tâm mua sắm", say: "mo", icon: "mall" },
+    { id: "xo-c-beach", level: 2, en: "beach", vi: "bãi biển", say: "bít", icon: "beach" },
+    { id: "xo-c-museum", level: 2, en: "museum", vi: "bảo tàng", say: "miu-di-ơm", icon: "museum" },
+    { id: "xo-c-church", level: 2, en: "church", vi: "nhà thờ", say: "chớt", icon: "church" },
+    { id: "xo-c-pharmacy", level: 2, en: "pharmacy", vi: "nhà thuốc", say: "pha-mơ-xi", icon: "pharmacy" },
+    { id: "xo-c-police", level: 2, en: "police", vi: "công an", say: "pơ-lít", icon: "police" },
+    { id: "xo-c-home", level: 2, en: "home", vi: "nhà", say: "hôm", icon: "home" },
+    { id: "xo-c-office", level: 2, en: "office", vi: "văn phòng", say: "o-phít", icon: "office" },
+    { id: "xo-c-alley", level: 2, en: "alley", vi: "hẻm", say: "e-li", icon: "alley" },
+    { id: "xo-c-parking", level: 2, en: "parking", vi: "bãi giữ xe", say: "pa-kinh", icon: "parking" },
+    { id: "xo-c-traffic-light", level: 2, en: "traffic light", vi: "đèn giao thông", say: "tra-phíc lai", icon: "traffic-light" },
+    { id: "xo-c-roundabout", level: 2, en: "roundabout", vi: "vòng xoay", say: "rao-đơ-bao", icon: "roundabout" },
+    { id: "xo-c-rain", level: 3, en: "rain", vi: "mưa", say: "rên", icon: "rain" },
+    { id: "xo-c-raincoat", level: 3, en: "raincoat", vi: "áo mưa", say: "rên-cốt", icon: "raincoat" },
+    { id: "xo-c-fast", level: 3, en: "fast", vi: "nhanh", say: "phát", icon: "fast" },
+    { id: "xo-c-slow", level: 3, en: "slow", vi: "chậm", say: "x-lô", icon: "slow" },
+    { id: "xo-c-late", level: 3, en: "late", vi: "trễ, muộn", say: "lết", icon: "late" },
+    { id: "xo-c-phone", level: 3, en: "phone", vi: "điện thoại", say: "phôn", icon: "phone" },
+    { id: "xo-c-luggage", level: 3, en: "luggage", vi: "hành lý", say: "lấ-gít", icon: "luggage" },
+    { id: "xo-c-passenger", level: 3, en: "passenger", vi: "hành khách", say: "pa-xơn-giơ", icon: "passenger" },
+    { id: "xo-c-tip", level: 3, en: "tip", vi: "tiền boa", say: "típ", icon: "tip" },
+    { id: "xo-c-accident", level: 3, en: "accident", vi: "tai nạn", say: "ác-xi-đơn", icon: "accident" },
+    { id: "xo-c-tire", level: 3, en: "tire", vi: "lốp xe", say: "tai-ơ", icon: "tire" },
+    { id: "xo-c-motorbike", level: 3, en: "motorbike", vi: "xe máy", say: "mô-tơ-bai", icon: "motorbike" },
+    { id: "xo-c-traffic", level: 3, en: "traffic", vi: "xe cộ đông", say: "tra-phíc", icon: "traffic" },
+    { id: "xo-c-morning", level: 3, en: "morning", vi: "buổi sáng", say: "mo-ninh", icon: "morning" },
+    { id: "xo-c-night", level: 3, en: "night", vi: "ban đêm", say: "nai", icon: "night" },
+    { id: "xo-c-wait", level: 3, en: "wait", vi: "chờ", say: "quết", icon: "wait" }
   ]
 };
