@@ -17,6 +17,8 @@
       data.cards = data.cards && typeof data.cards === "object" ? data.cards : {};
       if (typeof data.bestCorrect !== "number") data.bestCorrect = null;
       if (typeof data.bestTotal !== "number") data.bestTotal = null;
+      if (typeof data.lastCorrect !== "number") data.lastCorrect = null;
+      if (typeof data.lastTotal !== "number") data.lastTotal = null;
       return data;
     } catch (e) {
       return empty();
