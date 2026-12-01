@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8cf92">
+<title>Anh xe ôm 3D – xem thử mô hình</title>
+<style>
+  :root { --ink:#3a2a1a; --green:#2fa45f; --green-d:#1f7a45; --card:#fffaf0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; min-height:100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 18px; line-height: 1.45; color: var(--ink);
+    background: linear-gradient(180deg, #ffe9c7 0%, #f8cf92 55%, #f2b872 100%) fixed;
+    -webkit-text-size-adjust: 100%;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 14px 14px 28px; padding-bottom: max(28px, env(safe-area-inset-bottom)); }
+  .back { display:inline-flex; align-items:center; min-height:48px; color:var(--green-d); font-weight:700; text-decoration:none; }
+  h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+  .sub { margin: 0 0 12px; }
+  .stage {
+    position: relative; border-radius: 22px; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 85%, #fff6df 0%, #ffe3b3 45%, #f8cf92 100%);
+    box-shadow: 0 10px 28px rgba(120,70,10,.22), inset 0 0 0 3px rgba(255,255,255,.55);
+  }
+  model-viewer { width:100%; height: min(72vh, 560px); min-height: 340px; --poster-color: transparent; background: transparent; outline: none; }
+  .hint { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); background:rgba(58,42,26,.78); color:#fff; font-size:18px; padding:6px 14px; border-radius:999px; pointer-events:none; white-space:nowrap; transition:opacity .6s; }
+  .hint.hide { opacity:0; }
+  .progress { position:absolute; left:0; right:0; top:0; height:6px; background:rgba(0,0,0,.08); transition:opacity .4s; }
+  .progress > i { display:block; height:100%; width:0; background:var(--green); }
+  .progress.done { opacity:0; }
+  .hotspot {
+    display:block; border:0; padding:6px 12px; min-height:48px; border-radius:24px;
+    background: var(--green); color:#fff; font: 700 18px/1.2 system-ui, sans-serif;
+    box-shadow:0 3px 10px rgba(0,0,0,.3); cursor:pointer; white-space:nowrap;
+    transform: translateY(-4px); transition: opacity .25s;
+  }
+  .hotspot:not([data-visible]) { opacity:0; pointer-events:none; }
+  .bar { display:grid; grid-template-columns: repeat(2, 1fr); gap:10px; margin:14px 0; }
+  @media (min-width:560px) { .bar { grid-template-columns: repeat(4, 1fr); } }
+  .bar button {
+    min-height:52px; border:0; border-radius:16px; background:var(--card); color:var(--ink);
+    font: 700 18px/1.2 system-ui, sans-serif; box-shadow:0 2px 0 rgba(120,70,10,.25); cursor:pointer;
+  }
+  .bar button:active { transform: translateY(1px); box-shadow:none; }
+  .bar button.on { background:var(--green); color:#fff; }
+  .card { background:var(--card); border-radius:18px; padding:14px 16px; box-shadow:0 2px 0 rgba(120,70,10,.18); }
+  .card h2 { margin:0 0 6px; font-size:20px; }
+  .card ul { margin:0; padding-left:22px; }
+  .meta { margin-top:12px; font-size:18px; opacity:.85; }
+  .meta a { color:var(--green-d); font-weight:700; }
+  #fallback { display:none; padding:16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../">← Về trang học</a>
+  <h1>Anh xe ôm 3D 🛵</h1>
+  <p class="sub">Xem thử nhân vật cho bài học xe ôm. Kéo ngón tay để xoay, véo hai ngón để phóng to.</p>
+
+  <div class="stage">
+    <model-viewer id="mv" src="models/xe-om.glb" poster="poster.jpg" alt="Mô hình 3D: anh xe ôm áo xanh, mũ bảo hiểm vàng, ngồi trên xe tay ga màu kem"
+      camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
+      camera-orbit="30deg 78deg auto" min-camera-orbit="auto 20deg 2.2m" max-camera-orbit="auto 95deg 9m"
+      field-of-view="30deg" shadow-intensity="1.1" shadow-softness="1" exposure="1.15" environment-image="neutral"
+      interaction-prompt="none" reveal="auto" ar ar-modes="webxr scene-viewer quick-look">
+      <button class="hotspot" slot="hotspot-helmet" data-position="0 1.97 -0.05" data-normal="0 1 0">Mũ bảo hiểm</button>
+      <button class="hotspot" slot="hotspot-jacket" data-position="0.22 1.25 0.0" data-normal="1 0 0">Áo khoác xanh</button>
+      <button class="hotspot" slot="hotspot-light" data-position="0 1.0 0.66" data-normal="0 0 1">Đèn xe</button>
+      <button class="hotspot" slot="hotspot-sandal" data-position="0.16 0.40 0.45" data-normal="0 1 0">Dép quai hậu</button>
+      <div class="progress" id="prog" slot="progress-bar"><i id="progbar"></i></div>
+    </model-viewer>
+    <div class="hint" id="hint">👆 Kéo để xoay</div>
+  </div>
+
+  <div class="bar" role="group" aria-label="Điều khiển">
+    <button data-view="30deg 78deg auto">Nhìn chéo</button>
+    <button data-view="0deg 82deg auto">Nhìn trước</button>
+    <button data-view="90deg 85deg auto">Nhìn bên</button>
+    <button data-view="180deg 78deg auto">Nhìn sau</button>
+    <button id="rot" class="on">Tự xoay: bật</button>
+    <button id="tags" class="on">Nhãn: bật</button>
+    <button id="reset">Về ban đầu</button>
+    <button id="shot">Chụp ảnh</button>
+  </div>
+
+  <div class="card">
+    <h2>Chi tiết nhân vật</h2>
+    <ul>
+      <li>Áo khoác xanh lá, không có logo.</li>
+      <li>Mũ bảo hiểm nửa đầu màu vàng, hở mặt.</li>
+      <li>Quần jean, dép quai hậu.</li>
+      <li>Xe tay ga màu kem, có đèn pha, gương, yên và baga sau.</li>
+    </ul>
+    <div class="meta" id="meta">Mô hình: khoảng 18 nghìn tam giác, file 0,5 MB. Làm bằng Blender.</div>
+  </div>
+
+  <div id="fallback" class="card">Trình duyệt này không hiện được mô hình 3D. Bạn mở bằng Chrome hoặc Safari mới hơn nhé.</div>
+</div>
+
+<script type="module" src="model-viewer.min.js"></script>
+<script>
+  const mv = document.getElementById('mv');
+  const hint = document.getElementById('hint');
+  const prog = document.getElementById('prog');
+  const bar = document.getElementById('progbar');
+  const rotBtn = document.getElementById('rot');
+  const tagBtn = document.getElementById('tags');
+  const views = document.querySelectorAll('[data-view]');
+  const ORBIT = '30deg 78deg auto';
+
+  mv.addEventListener('progress', e => { bar.style.width = (e.detail.totalProgress * 100) + '%'; if (e.detail.totalProgress >= 1) prog.classList.add('done'); });
+  mv.addEventListener('load', () => prog.classList.add('done'));
+  mv.addEventListener('error', () => { document.getElementById('fallback').style.display = 'block'; });
+  mv.addEventListener('camera-change', e => { if (e.detail.source === 'user-interaction') hint.classList.add('hide'); });
+  setTimeout(() => hint.classList.add('hide'), 6000);
+  if (!customElements.get('model-viewer')) setTimeout(() => { if (!customElements.get('model-viewer')) document.getElementById('fallback').style.display = 'block'; }, 5000);
+
+  function setRot(on) { mv.autoRotate = on; rotBtn.classList.toggle('on', on); rotBtn.textContent = 'Tự xoay: ' + (on ? 'bật' : 'tắt'); }
+  rotBtn.onclick = () => setRot(!mv.autoRotate);
+  tagBtn.onclick = () => {
+    const on = !tagBtn.classList.contains('on'); tagBtn.classList.toggle('on', on);
+    tagBtn.textContent = 'Nhãn: ' + (on ? 'bật' : 'tắt');
+    mv.querySelectorAll('.hotspot').forEach(h => h.style.display = on ? '' : 'none');
+  };
+  views.forEach(b => b.onclick = () => { setRot(false); mv.cameraOrbit = b.dataset.view; mv.fieldOfView = '30deg'; });
+  document.getElementById('reset').onclick = () => { mv.cameraOrbit = ORBIT; mv.fieldOfView = '30deg'; mv.cameraTarget = 'auto auto auto'; setRot(true); };
+  document.getElementById('shot').onclick = async () => {
+    try {
+      const blob = await mv.toBlob({ mimeType: 'image/png', idealAspect: true });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'anh-xe-om.png'; a.click();
+    } catch (err) { alert('Không chụp được ảnh trên máy này.'); }
+  };
+  mv.querySelectorAll('.hotspot').forEach(h => h.addEventListener('click', () => {
+    setRot(false); mv.cameraTarget = h.dataset.position.split(' ').map(v => v + 'm').join(' '); mv.cameraOrbit = '30deg 78deg 3m';
+  }));
+</script>
+</body>
+</html>
