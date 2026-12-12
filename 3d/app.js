@@ -1,8 +1,8 @@
 /* Chế độ 3D: điều khiển camera, nhập vai, khám phá, lớp chữ nổi trên cảnh. */
 import * as THREE from "./vendor/three.module.min.js";
-import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=4";
-import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=4";
-import { skyTex } from "./kit.js?v=4";
+import { buildConstructionWorld, buildStreetWorld } from "./worlds.js?v=6";
+import { WORLD_QUESTS, EXPLORE_ITEMS, JOB_META, resolvePhrase, buildChoices } from "./quests.js?v=6";
+import { skyTex } from "./kit.js?v=6";
 
 const $ = (s) => document.querySelector(s);
 const stageEl = $("#stage");
@@ -14,6 +14,7 @@ const bubbleEl = $("#bubble");
 const edgeEl = $("#edge");
 const loaderEl = $("#loader");
 const hintEl = $("#hint");
+const scenes = $("#scenes");
 const settingsEl = $("#settings");
 const topbar = $(".topbar");
 const collapseBtn = $("#btn-collapse");
@@ -142,6 +143,7 @@ const confetti = [];
 const confMats = [0xfacc15, 0x22c55e, 0x38bdf8, 0xf97316, 0xef4444, 0xa855f7].map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
 const confGeo = new THREE.PlaneGeometry(0.12, 0.08);
 function celebrate(pos) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (let i = 0; i < 36; i++) {
     const m = new THREE.Mesh(confGeo, confMats[i % confMats.length]);
     m.position.copy(pos).add(new THREE.Vector3(0, 0.4, 0));
@@ -225,6 +227,8 @@ function computeRegion() {
   if (dockRight.matches) region.r = pr.left;
   else region.b = pr.top;
   region.mr = Math.min(region.r, sideEl.getBoundingClientRect().left - 4);
+  bubbleEl.style.maxWidth = Math.min(320, region.mr - 16) + "px";
+  bubbleEl.dataset.text = "";
   viewOff.gx = W / 2 - (region.l + region.r) / 2;
   viewOff.gy = H / 2 - (region.t + region.b) / 2;
 }
@@ -268,6 +272,7 @@ const state = {
   cheerUntil: 0,
   sunset: false,
   userOrbit: false,
+  practice: false,
   collapsed: false
 };
 let world = null;
@@ -327,7 +332,9 @@ function setMood(sunset) {
 
 /* ---------- Nói (speechSynthesis qua js/speech.js) ---------- */
 let speechFailShown = false;
+let speechTimer;
 function speak(text, who, btn) {
+  clearTimeout(speechTimer);
   state.talker = who || null;
   state.talkUntil = now() + Math.max(1.2, text.length * 0.075);
   if (!window.Speech) return;
@@ -344,6 +351,7 @@ function speak(text, who, btn) {
   );
 }
 function stopSpeech() {
+  clearTimeout(speechTimer);
   if (window.Speech && window.Speech.stop) window.Speech.stop();
   state.talkUntil = 0;
 }
@@ -357,6 +365,8 @@ function stageAt(i) {
 
 function loadWorld(jobId) {
   if (world) scene.remove(world.root);
+  while (confetti.length) scene.remove(confetti.pop());
+  toastEl.hidden = true;
   stopSpeech();
   state.jobId = jobId;
   store.lastJob = jobId;
@@ -370,16 +380,20 @@ function loadWorld(jobId) {
   } catch (e) {}
   const js = jobStore(jobId);
   state.score = js.score;
-  if (state.mode === "quest") enterQuest(Math.max(0, Math.min(quests().length, js.at)), false);
+  state.idx = Math.max(0, Math.min(quests().length, js.at));
+  $(".topbar a").href = "../#/" + jobId;
+  if (state.mode === "quest") enterQuest(state.idx, false);
   else enterExplore();
   snapCamera();
 }
 
-function enterQuest(i, animate) {
+function enterQuest(i, animate, practice = false) {
+  stopSpeech();
+  state.practice = practice;
   const list = quests();
   const js = jobStore(state.jobId);
   state.idx = i;
-  js.at = i;
+  if (!practice) js.at = i;
   state.wrong = [];
   state.talker = null;
   state.exploreSel = null;
@@ -413,7 +427,7 @@ function enterExplore() {
   state.exploreSel = null;
   state.npc = "idle";
   state.talker = null;
-  const at = state.phase === "done" ? quests().length : state.idx;
+  const at = state.idx;
   world.setStage(Object.assign({}, stageAt(at), { wait: false }), false);
   setMood(false);
   overview();
@@ -431,7 +445,7 @@ function openQuestObject() {
   world.walkTo(q.objectId, false);
   focusObject(q.objectId);
   renderPanel(true);
-  if (q.type === "hear") setTimeout(() => speak(phrase.en, q.speaker, bodyEl.querySelector("[data-speak]")), 350);
+  if (q.type === "hear") speechTimer = setTimeout(() => speak(phrase.en, q.speaker, bodyEl.querySelector("[data-speak]")), 350);
 }
 
 function answer(i) {
@@ -441,10 +455,13 @@ function answer(i) {
   if (!q || !chosen || state.phase !== "choose" || state.wrong.includes(i)) return;
   if (chosen.id === q.phraseId) {
     const js = jobStore(state.jobId);
-    if (!state.wrong.length) state.score += 1;
-    js.score = state.score;
-    js.at = state.idx + 1;
-    saveStore();
+    if (!state.practice) {
+      if (!state.wrong.length && js.missed !== state.idx) state.score += 1;
+      delete js.missed;
+      js.score = state.score;
+      js.at = state.idx + 1;
+      saveStore();
+    }
     state.phase = "result";
     state.cheerUntil = now() + 1.8;
     if (q.npc === "point") state.npc = "idle";
@@ -455,9 +472,13 @@ function answer(i) {
     world.setStage(stageAt(state.idx + 1), true);
     renderPanel(true);
     const who = q.type === "hear" ? q.speaker : "player";
-    setTimeout(() => speak(chosen.en, who, bodyEl.querySelector("[data-speak]")), 320);
+    speechTimer = setTimeout(() => speak(chosen.en, who, bodyEl.querySelector("[data-speak]")), 320);
   } else {
     state.wrong.push(i);
+    if (!state.practice) {
+      jobStore(state.jobId).missed = state.idx;
+      saveStore();
+    }
     chime(false);
     buzz([40, 40, 40]);
     renderPanel(false);
@@ -491,22 +512,39 @@ function syncHeader() {
   document.body.classList.toggle("job-xo", state.jobId === "xe-om");
 }
 
+function openScenes() {
+  stopSpeech();
+  const at = jobStore(state.jobId).at;
+  const list = quests();
+  $("#scene-title").textContent = meta().title + " · " + list.length + " cảnh";
+  scenes.querySelector("[data-resume]").textContent = at < list.length ?
+    "Học tiếp cảnh " + (at + 1) + " · " + list[at].title : "Xem kết quả";
+  $("#scene-list").innerHTML = list.map((q, i) =>
+    '<button class="scene-row" data-scene="' + i + '"><b>' + (i + 1) +
+    '</b>' + esc(q.title) + '<span>' + (i < at ? "✓" : "") + '</span></button>'
+  ).join("");
+  scenes.showModal();
+  scenes.scrollTop = 0;
+}
+
 function progressHTML() {
   const list = quests();
-  const cur = state.phase === "done" ? list.length : state.idx;
   const q = list[state.idx];
-  let dots = "";
-  list.forEach((_, i) => {
-    const done = i < cur || (i === cur && state.phase === "result");
-    dots += '<li class="' + (done ? "is-done" : i === cur ? "is-cur" : "") + '"></li>';
-  });
-  const label = state.phase === "done" ? "Xong " + list.length + "/" + list.length + " cảnh" : "Cảnh " + (cur + 1) + "/" + list.length + (q ? " · " + esc(q.title) : "");
-  return '<div class="progress"><span class="progress-text">' + label + '</span><ol class="dots" aria-hidden="true">' + dots + "</ol></div>";
+  const at = jobStore(state.jobId).at;
+  const label = !q ? "Xong " + list.length + " cảnh" :
+    (state.practice ? "Luyện riêng" : "Cảnh " + (state.idx + 1) + "/" + list.length) + " · " + esc(q.title);
+  return '<button class="progress" data-scenes aria-label="Chọn cảnh. ' + label + '">' +
+    '<span class="progress-text">' + label + '</span>' +
+    '<svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/></svg>' +
+    '<span class="dots" aria-hidden="true">' + list.map((_, i) =>
+      '<i class="' + (i < at ? "is-done" : i === at ? "is-cur" : "") + '"></i>'
+    ).join("") + '</span></button>';
 }
 
 function phraseBlock(p) {
   return (
-    '<p class="en-big" lang="en">' + esc(p.en) + "</p>" +
+    '<div class="hear-row"><p class="en-big" lang="en">' + esc(p.en) + '</p>' +
+    window.Store.bookmark(state.jobId, p, window.Store.load(state.jobId)) + '</div>' +
     '<p class="vi-text">' + esc(p.vi) + "</p>" +
     '<p class="say-box"><b>Đọc:</b> <span lang="vi">' + esc(p.say) + "</span></p>"
   );
@@ -561,7 +599,7 @@ function renderPanel(moveFocus) {
     if (state.phase === "find") {
       h +=
         '<p class="prompt" tabindex="-1" data-focus>' + esc(q.prompt) + "</p>" +
-        '<button type="button" class="secondary-btn" data-open-target>👆 Bấm vào ' + esc(q.objectName) + "</button>";
+        '<button type="button" class="primary-btn" data-open-target>Chạm vào ' + esc(q.objectName) + "</button>";
     } else if (state.phase === "choose") {
       if (q.type === "hear") {
         h +=
@@ -593,10 +631,13 @@ function renderPanel(moveFocus) {
         '<p class="good" tabindex="-1" data-focus>✓ Đúng rồi! <span>' + esc(who) + ":</span></p>" +
         phraseBlock(p) +
         '<div class="btn-row"><button type="button" class="secondary-btn" data-speak="' + esc(p.en) + '" data-who="' + esc(q.type === "hear" ? q.speaker : "player") + '">🔊 Nghe lại</button>' +
-        '<button type="button" class="primary-btn" data-next>' + (last ? "Xong ✓" : "Cảnh tiếp →") + "</button></div>";
+        (state.practice ? '<button type="button" class="primary-btn" data-scenes>Chọn cảnh</button>' :
+          '<button type="button" class="primary-btn" data-next>' + (last ? "Xong ✓" : "Cảnh tiếp →") + "</button>") + "</div>";
     }
   }
   bodyEl.innerHTML = h;
+  const selected = bodyEl.querySelector(".chip.is-active");
+  if (selected) selected.parentElement.scrollLeft = selected.offsetLeft - selected.parentElement.offsetLeft - 10;
   updateMarkTexts();
   if (moveFocus && hadFocus && !panel.contains(document.activeElement)) {
     const f = bodyEl.querySelector("[data-focus]");
@@ -616,6 +657,12 @@ function buildMarks() {
     if (!world.interactive[id]) return;
     const el = document.createElement("div");
     el.className = "mark";
+    el.addEventListener("click", () => {
+      hideHint();
+      if (state.collapsed) collapseBtn.click();
+      if (state.mode === "explore") selectExplore(id);
+      else if (quests()[state.idx]?.objectId === id) openQuestObject();
+    });
     el.innerHTML = '<span class="mark-pin" aria-hidden="true"></span><span class="mark-text"></span>';
     el.hidden = true;
     marksEl.appendChild(el);
@@ -633,6 +680,10 @@ function updateMarkTexts() {
     if (m.text.textContent !== txt) {
       m.text.textContent = txt;
       m.w = 0;
+    }
+    if (!isTarget && state.mode !== "explore") {
+      m.el.hidden = true;
+      m.shown = false;
     }
     m.el.classList.toggle("is-target", !!isTarget);
     m.el.classList.toggle("is-sel", state.mode === "explore" && state.exploreSel === id);
@@ -655,7 +706,9 @@ function updateOverlays() {
   placed.length = 0;
   const q = state.mode === "quest" ? quests()[state.idx] : null;
   const showAll = state.mode === "explore";
-  const order = Object.keys(marks).map((id) => {
+  // Khi nhập vai chỉ cần chiếu vị trí của một nhãn.
+  const ids = showAll ? Object.keys(marks) : q && marks[q.objectId] && state.phase === "find" ? [q.objectId] : [];
+  const order = ids.map((id) => {
     const g = world.interactive[id].group;
     const f = g.visible && shown(g) ? objFocus(id, new THREE.Vector3()) : null;
     const d = f ? f.distanceTo(camera.position) : 999;
@@ -671,7 +724,7 @@ function updateOverlays() {
     let sx = 0;
     let sy = 0;
     if (show) {
-      f.y += 0.45;
+      f.y += world.speakers[id] ? 0.75 : 0.45;
       const p = project(f);
       sx = p.x;
       sy = p.y;
@@ -769,7 +822,7 @@ function updateOverlays() {
       }
       const bw = +bubbleEl.dataset.w || 200;
       const bh = +bubbleEl.dataset.h || 60;
-      const x = Math.max(8, Math.min(W - bw - 8, p.x - bw / 2));
+      const x = Math.max(8, Math.min(region.mr - bw - 8, p.x - bw / 2));
       const y = Math.max(region.t + 6, Math.min(region.b - bh - 6, p.y - bh - 10));
       bubbleEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
       bubbleEl.style.setProperty("--tail", Math.round(Math.max(18, Math.min(bw - 18, p.x - x))) + "px");
@@ -866,6 +919,7 @@ function tap(cx, cy) {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(world.hitboxes, false).filter((h) => shown(h.object));
   if (!hits.length) return;
+  if (state.collapsed) collapseBtn.click();
   const ids = hits.map((h) => h.object.userData.objectId);
   if (state.mode === "explore") {
     selectExplore(ids[0]);
@@ -885,9 +939,10 @@ function tap(cx, cy) {
 /* ---------- Gợi ý lần đầu ---------- */
 let hintTimer = 0;
 function showHint() {
-  if (store.hinted) return;
+  if (store.hinted || state.phase !== "find") return;
+  hintEl.style.top = Math.max(region.t + 6, region.b - 54) + "px";
   hintEl.hidden = false;
-  hintTimer = setTimeout(hideHint, 7000);
+  hintTimer = setTimeout(hideHint, 4000);
 }
 function hideHint() {
   if (hintEl.hidden) return;
@@ -912,6 +967,36 @@ function syncSettings() {
     b.setAttribute("aria-pressed", on ? "true" : "false");
   });
 }
+if ("serviceWorker" in navigator) {
+  const download = $("#offline");
+  download.hidden = false;
+  download.addEventListener("click", async () => {
+    const status = $("#offline-status");
+    download.disabled = true;
+    status.hidden = false;
+    status.textContent = "Đang tải…";
+    const channel = new MessageChannel();
+    try {
+      await navigator.serviceWorker.register("../sw.js");
+      const ready = navigator.serviceWorker.ready.then((registration) => {
+        return new Promise((resolve) => {
+          channel.port1.onmessage = (e) => resolve(e.data);
+          registration.active.postMessage("save-3d", [channel.port2]);
+        });
+      });
+      const ok = await Promise.race([ready, new Promise(resolve => setTimeout(() => resolve(false), 45000))]);
+      if (!ok) throw new Error();
+      status.textContent = "Đã lưu bản 3D. Giọng đọc tùy vào máy của bạn.";
+      download.hidden = true;
+    } catch {
+      status.textContent = "Chưa tải được. Kiểm tra mạng và dung lượng trống rồi thử lại nhé.";
+    } finally {
+      channel.port1.close();
+      download.disabled = false;
+    }
+  });
+}
+
 function openSettings() {
   lastFocus = document.activeElement;
   syncSettings();
@@ -927,6 +1012,31 @@ function closeSettings() {
 document.addEventListener("click", (e) => {
   const t = e.target && e.target.closest ? e.target : null;
   if (!t) return;
+  hideHint();
+  if (t.closest("[data-scenes]")) {
+    openScenes();
+    return;
+  }
+  if (t.closest("[data-dismiss]") || t === scenes) {
+    scenes.close();
+    return;
+  }
+  const pick = t.closest("[data-scene]");
+  if (pick || t.closest("[data-resume]")) {
+    const at = jobStore(state.jobId).at;
+    scenes.close();
+    enterQuest(pick ? Number(pick.dataset.scene) : at, false, !!pick);
+    snapCamera();
+    return;
+  }
+  const save = t.closest("[data-save]");
+  if (save) {
+    const saved = window.Store.toggleSaved(state.jobId, save.dataset.save);
+    const changed = saved !== (save.getAttribute("aria-pressed") === "true");
+    save.setAttribute("aria-pressed", String(saved));
+    showToast(!changed ? "Máy này không lưu được sổ tay." : saved ? "Đã lưu vào sổ tay." : "Đã bỏ khỏi sổ tay.");
+    return;
+  }
   const jb = t.closest("[data-job]");
   if (jb) {
     if (jb.getAttribute("data-job") !== state.jobId) loadWorld(jb.getAttribute("data-job"));
@@ -935,8 +1045,10 @@ document.addEventListener("click", (e) => {
   const mb = t.closest("[data-mode]");
   if (mb) {
     const m = mb.getAttribute("data-mode");
+    if (state.collapsed) collapseBtn.click();
     if (m === state.mode) return;
     stopSpeech();
+    toastEl.hidden = true;
     state.mode = m;
     if (m === "quest") enterQuest(jobStore(state.jobId).at, false);
     else enterExplore();
@@ -991,9 +1103,11 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (t.closest("[data-reset]")) {
+    if (state.collapsed) collapseBtn.click();
     const js = jobStore(state.jobId);
     js.at = 0;
     js.score = 0;
+    delete js.missed;
     saveStore();
     closeSettings();
     state.mode = "quest";
@@ -1031,6 +1145,7 @@ document.addEventListener("click", (e) => {
     const js = jobStore(state.jobId);
     js.at = 0;
     js.score = 0;
+    delete js.missed;
     state.score = 0;
     saveStore();
     enterQuest(0, false);
@@ -1055,6 +1170,7 @@ const followPt = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
+  if (scenes.open || !settingsEl.hidden) return;
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.elapsedTime;
 

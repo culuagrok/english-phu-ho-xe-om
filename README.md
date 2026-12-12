@@ -16,6 +16,16 @@ Không cần đăng nhập, không quảng cáo, không gửi dữ liệu đi. �
 
 Mở trên GitHub Pages: <https://culuagrok.github.io/english-phu-ho-xe-om/>
 
+## Tìm và ôn bài
+
+Gõ tiếng Anh, nghĩa tiếng Việt, phiên âm hoặc tên tình huống ở trang chủ. Có thể gõ không dấu, chẳng hạn `don khach`. Bấm biểu tượng đánh dấu trang cạnh câu hoặc thẻ để thêm vào **Sổ tay**. Bấm lại để bỏ. Sổ tay dùng chung cho 2D và 3D trên cùng trình duyệt.
+
+## Nhập vai 3D
+
+Chọn **Nhập vai 3D** rồi chạm vào vật có nhãn vàng. Bấm tên cảnh để luyện riêng một trong 26 cảnh công trường hoặc 21 cảnh xe ôm. Chọn **Học tiếp** để quay lại bài đang làm. Điểm chỉ tính câu trả lời đúng ngay lần đầu trong bài chính.
+
+Trang tự lưu bài 2D để xem khi mất mạng. Muốn lưu cả hai cảnh 3D, vào **Cài đặt** trong bản 3D và chọn **Tải bản 3D để học khi mất mạng**. Sau khi cập nhật phiên bản, cần tải lại gói 3D. Khả năng đọc khi mất mạng tùy giọng có sẵn trên máy.
+
 ## Chạy trên máy
 
 Không cần cài thư viện, không cần build.

@@ -26,7 +26,8 @@ Hiện tại: phụ hồ 58 câu và 54 thẻ; xe ôm 72 câu và 52 thẻ. Mỗ
 
 Một trang `index.html`. Điều hướng bằng hash, không có trang HTML riêng:
 
-- `#/` trang chủ
+- `#/` trang chủ, tìm theo tiếng Anh, tiếng Việt, phiên âm hoặc tình huống, có thể bỏ dấu
+- `#/saved` sổ tay dùng chung cho hai nghề và bản 3D
 - `#/phu-ho` và `#/xe-om` — menu của nghề
 - `#/<id>/phrases` câu giao tiếp
 - `#/<id>/cards` thẻ từ (cấp đã chọn lần trước, mặc định Cấp 1)
@@ -103,6 +104,7 @@ Rời `#/.../quiz` thì hủy bài đang làm.
 ```json
 {
   "phrases": { "ph-nv-01": true },
+  "saved": { "ph-c-hammer": true },
   "cards": { "ph-c-hammer": true },
   "bestCorrect": 8,
   "bestTotal": 10,
@@ -115,7 +117,13 @@ Rời `#/.../quiz` thì hủy bài đang làm.
 
 `level` là cấp thẻ chọn gần nhất (`"1"`, `"2"`, `"3"` hoặc `"all"`). `levelBest` là số câu đúng cao nhất theo cấp. Bản cũ không có hai trường này vẫn đọc được.
 
-`phrases` và `cards` chỉ chứa `id` đã thuộc. Đổi `id` trong data là máy coi như mục mới. `localStorage` lỗi thì trang vẫn chạy, chỉ không nhớ được. Menu nghề hiện số đã thuộc và điểm cao nhất (chưa làm thì «Chưa làm»).
+`saved` chứa các mã câu và thẻ trong sổ tay, độc lập với trạng thái đã thuộc. Khi thiếu trường này, sổ tay trống. `phrases` và `cards` chỉ chứa `id` đã thuộc. Đổi `id` trong data là máy coi như mục mới. `localStorage` lỗi thì trang vẫn chạy, chỉ không nhớ được. Menu nghề hiện số đã thuộc và điểm cao nhất (chưa làm thì «Chưa làm»).
+
+### 3.7 Nhập vai 3D
+
+Ở `3d/`, chọn **Nhập vai** hoặc **Khám phá**. Bấm tên cảnh để mở danh sách, chọn luyện riêng hoặc quay lại bài chính. Luyện riêng giữ nguyên tiến độ và điểm bài chính ở `ehpxo:v1:3d`. Trong bài chính, trường `missed` ghi số thứ tự cảnh đã chọn sai để khi tải lại không tính nhầm điểm đúng ngay lần đầu.
+
+Bản 2D được lưu tự động. Gói 3D chỉ lưu ngoại tuyến theo yêu cầu trong Cài đặt. Khi sửa bản 3D, cập nhật cùng số phiên bản ở `3d/index.html`, các dòng import và danh sách `WORLD` trong `sw.js`. Tăng phiên bản bộ nhớ đệm và trang 2D để máy tải lại tệp mới.
 
 ## 4. Yêu cầu phi chức năng
 
@@ -125,7 +133,7 @@ Rời `#/.../quiz` thì hủy bài đang làm.
 - Nút và liên kết bấm được: cạnh ngắn nhất ≥ 48px. Nút Nghe đang 76×76px (bản rộng cao ≥ 64px).
 - Bố cục một cột, `max-width` 640px, không tràn ngang ở 360px.
 - Nhẹ. Bản 1 khoảng 55 KB chưa nén; sau đợt cấp độ và hình màu khoảng 120 KB chưa nén, không ảnh, không font. Đường dẫn tương đối (`css/style.css`, `data/phu-ho.js`, …) để chạy dưới `/english-phu-ho-xe-om/`.
-- `index.html` gắn `?v=` (hiện `?v=8`, trùng `VERSION` trong `sw.js`). Sửa CSS, JS hoặc data thì tăng số này, nếu không điện thoại giữ bản cũ.
+- `index.html` gắn `?v=` (hiện `?v=9`, trùng `VERSION` trong `sw.js`). Sửa CSS, JS hoặc data thì tăng số này, nếu không điện thoại giữ bản cũ.
 - Cần JavaScript. Tắt JS thì hiện câu nhắc bật lại. Không thu script bên thứ ba.
 
 ## 5. Ràng buộc cứng

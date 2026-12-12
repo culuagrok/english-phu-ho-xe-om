@@ -6,7 +6,7 @@ import {
   corrugatedTex, latticeTex, labelCanvas, labelTex, qrTex, facadeTex, bake, makeHardHat,
   makeBikeHelmet, makePerson, setHat, pose, freezePose, makeBike, makeTree, makeStool, makeCone,
   makeCloud, addHitbox, makeWires, HIP
-} from "./kit.js?v=4";
+} from "./kit.js?v=6";
 
 const PI = Math.PI;
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -658,6 +658,9 @@ export function buildConstructionWorld() {
     e.lookAt = tmp.clone();
   });
   // Vật treo trên tường / trên cao: nhìn ngang hơn
+  // Đối thoại ngang tầm mắt, chừa chỗ cho người chơi đi tới.
+  interactive.boss.view.set(2.5, 0.85, 3.9);
+  interactive.coworker.view.y = 1.1;
   interactive.clock.view.y = 0.5;
   interactive.firstaid.view.y = 0.7;
   interactive.hook.view.set(3.4, 0.4, 6.0);
@@ -963,7 +966,7 @@ export function buildStreetWorld() {
   const hotelHit = new THREE.Group();
   hotelHit.position.set(7.6, 0.16, -0.5);
   root.add(hotelHit);
-  register("hotel", hotelHit, { focus: [0, 4, 0], view: [-11, 1.6, 5.5], hit: [2.4, 8, 11], hitAt: [1.2, 4, 0] });
+  register("hotel", hotelHit, { focus: [-2.5, 1.85, 0.9], view: [-10.2, 1.5, 1.8], hit: [2.4, 8, 11], hitAt: [1.2, 4, 0] });
 
   // Cột điện + dây điện chằng chịt
   const poleM = mat(0xb5b0a6);

@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1a1612">
+  <meta name="theme-color" content="#f5f7ff">
   <meta name="description" content="Bản thử nghiệm 3D: nhập vai phụ hồ ở công trường và xe ôm chở khách nước ngoài, học câu tiếng Anh.">
   <title>Thử nghiệm 3D — Học tiếng Anh Phụ hồ &amp; Xe ôm</title>
-  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="icon" href="../favicon.svg?v=9" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div id="stage"></div>
@@ -18,14 +18,14 @@
       <button type="button" class="seg-btn is-active" data-job="phu-ho" aria-pressed="true">Phụ hồ</button>
       <button type="button" class="seg-btn" data-job="xe-om" aria-pressed="false">Xe ôm</button>
     </div>
-    <button type="button" class="tb-btn tb-icon" id="btn-settings" aria-label="Cài đặt" aria-haspopup="dialog">⚙️</button>
+    <button type="button" class="tb-btn tb-icon" id="btn-settings" aria-label="Cài đặt" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h8m4 0h4M4 17h4m4 0h8M16 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg></button>
   </header>
 
   <div class="side" role="group" aria-label="Điều khiển camera">
-    <button type="button" class="side-btn" id="btn-target" aria-label="Nhìn vật cần tìm" title="Nhìn vật cần tìm">🎯</button>
-    <button type="button" class="side-btn" id="btn-overview" aria-label="Nhìn toàn cảnh" title="Nhìn toàn cảnh">🗺️</button>
-    <button type="button" class="side-btn" id="btn-zoom-in" aria-label="Phóng to" title="Phóng to">＋</button>
-    <button type="button" class="side-btn" id="btn-zoom-out" aria-label="Thu nhỏ" title="Thu nhỏ">－</button>
+    <button type="button" class="side-btn" id="btn-target" aria-label="Nhìn vật cần tìm" title="Nhìn vật cần tìm"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 2v5m0 10v5M2 12h5m10 0h5M11 12h2"/></svg></button>
+    <button type="button" class="side-btn" id="btn-overview" aria-label="Nhìn toàn cảnh" title="Nhìn toàn cảnh"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6 2V5"/></svg></button>
+    <button type="button" class="side-btn" id="btn-zoom-in" aria-label="Phóng to" title="Phóng to"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/></svg></button>
+    <button type="button" class="side-btn" id="btn-zoom-out" aria-label="Thu nhỏ" title="Thu nhỏ"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/></svg></button>
   </div>
 
   <div id="marks" aria-hidden="true"></div>
@@ -35,16 +35,22 @@
   <section id="panel" class="panel" aria-label="Bảng học">
     <div class="panel-head">
       <div class="seg" role="group" aria-label="Chế độ chơi">
-        <button type="button" class="seg-btn is-active" data-mode="quest" aria-pressed="true">🎭 Nhập vai</button>
-        <button type="button" class="seg-btn" data-mode="explore" aria-pressed="false">🔍 Khám phá</button>
+        <button type="button" class="seg-btn is-active" data-mode="quest" aria-pressed="true">Nhập vai</button>
+        <button type="button" class="seg-btn" data-mode="explore" aria-pressed="false">Khám phá</button>
       </div>
-      <button type="button" class="side-btn collapse-btn" id="btn-collapse" aria-expanded="true" aria-controls="panel-body" aria-label="Thu gọn bảng"><span aria-hidden="true">▾</span></button>
+      <button type="button" class="side-btn collapse-btn" id="btn-collapse" aria-expanded="true" aria-controls="panel-body" aria-label="Thu gọn bảng"><span aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg></span></button>
     </div>
     <div id="panel-body" class="panel-body" aria-live="polite"></div>
   </section>
 
   <div id="toast" role="status" aria-live="polite" hidden></div>
-  <div id="hint" class="hint" hidden><span class="hint-hand" aria-hidden="true">👆</span><span>Kéo để xoay · Chụm 2 ngón để phóng to · Chạm vào người, đồ vật</span></div>
+  <div id="hint" class="hint" hidden>Kéo để xoay · Chụm để thu nhỏ</div>
+  <dialog id="scenes" aria-labelledby="scene-title">
+    <header><h2 id="scene-title">Chọn cảnh</h2><button type="button" class="side-btn" data-dismiss aria-label="Đóng">×</button></header>
+    <button type="button" class="primary-btn" data-resume></button>
+    <p>Luyện riêng từng cảnh sẽ không thay đổi điểm hay tiến độ của bạn.</p>
+    <div id="scene-list"></div>
+  </dialog>
 
   <div id="settings" class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="sheet-card">
@@ -59,7 +65,10 @@
         <button type="button" class="seg-btn" data-quality="low" aria-pressed="false">Nhẹ (máy yếu)</button>
         <button type="button" class="seg-btn" data-quality="high" aria-pressed="false">Đẹp</button>
       </div>
+      <button type="button" class="secondary-btn" id="offline" hidden>Tải bản 3D để học khi mất mạng (1 MB)</button>
+      <p id="offline-status" role="status" hidden></p>
       <button type="button" class="secondary-btn" data-reset>↺ Chơi lại nghề này từ đầu</button>
+      <a class="secondary-btn" href="../#/saved">Mở sổ tay</a>
       <a class="secondary-btn" href="../">Về bản 2D nhẹ</a>
       <button type="button" class="primary-btn" data-close-settings>Đóng</button>
     </div>
@@ -67,7 +76,7 @@
 
   <div id="loader" class="loader" role="status">
     <div class="loader-card">
-      <div class="loader-art" aria-hidden="true">🏗️ 🛵</div>
+      <div class="loader-art" aria-hidden="true"><img src="../town.svg?v=9" width="180" alt=""></div>
       <p class="loader-title">Đang tải cảnh 3D…</p>
       <div class="loader-bar" aria-hidden="true"><span></span></div>
       <div class="loader-slow">
@@ -85,12 +94,13 @@
     </div></div>
   </noscript>
 
-  <script src="../data/phu-ho.js?v=8"></script>
-  <script src="../data/xe-om.js?v=8"></script>
-  <script src="../js/speech.js?v=7"></script>
+  <script src="../data/phu-ho.js?v=9"></script>
+  <script src="../data/xe-om.js?v=9"></script>
+  <script src="../js/speech.js?v=9"></script>
+  <script src="../js/storage.js?v=9"></script>
   <script nomodule>
     document.getElementById("loader").innerHTML = '<div class="loader-card"><h1 class="loader-title">Trình duyệt hơi cũ</h1><p>Máy này chưa chạy được bản 3D. Bạn học bản 2D nhẹ nhé.</p><p><a class="primary-btn" href="../">Quay về bản 2D nhẹ</a></p></div>';
   </script>
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

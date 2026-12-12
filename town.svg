@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 152">
+<defs>
+<g id="tree"><path stroke="#35417a" stroke-width="4" d="M0 0v-20"/><path fill="#16c495" d="M0-34q5 0 9 16 3 12-9 12t-9-12q4-16 9-16"/><path fill="#1b987f" d="M0-34q5 0 9 16 3 12-9 12z"/></g>
+<g id="house"><path fill="#fff" d="m0 0 27-14v-36L0-36z"/><path fill="#bfc6fb" d="M0 0-27-14v-36L0-36z"/><path fill="#ffbf55" d="m0-34-30-16 30-15 30 15z"/><path fill="#ff813a" d="m0-34 30-16v6L0-28z"/><path fill="#eb5b35" d="m0-34-30-16v6L0-28z"/><path stroke="#5265b4" stroke-width="6" d="M8-25v8m10-13v8M8-12v8m10-13v8m-28-17v8m-9-13v8m0 6v7m9-2v8"/></g>
+</defs>
+<g fill="#acbaff"><path d="m25 45 2 6 6 2-6 2-2 6-2-6-6-2 6-2zm151-34 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM68 8l1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/><circle cx="208" cy="46" r="3"/><circle cx="45" cy="24" r="2"/></g>
+<path fill="#202c9b" d="m9 91 103-51 103 51v9l-103 51L9 100z"/>
+<path fill="#69deb6" d="m9 91 103-51 103 51-103 51z"/>
+<path fill="#516393" d="m64 118 114-45 19 9-111 48z"/>
+<path d="M75 124 188 77" stroke="white" stroke-width="2" stroke-dasharray="8 5"/>
+<use href="#house" x="132" y="77"/><use href="#tree" x="166" y="73"/>
+<use href="#house" x="79" y="98"/><use href="#tree" x="42" y="98"/><use href="#tree" x="57" y="105"/>
+<use href="#tree" x="149" y="117"/><use href="#tree" x="169" y="107"/><use href="#tree" x="182" y="100"/>
+<path fill="#ff7851" d="M106 73Q82 46 82 32a24 24 0 1 1 48 0q0 14-24 41"/>
+<circle cx="106" cy="31" r="12" fill="white"/><circle cx="106" cy="31" r="6" fill="#fe955c"/>
+</svg>

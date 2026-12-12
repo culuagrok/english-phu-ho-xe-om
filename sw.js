@@ -1,10 +1,13 @@
 /* Cache offline tối giản. Luôn tăng VERSION cùng lúc với ?v= trong index.html. */
-var VERSION = "8";
+var VERSION = "9";
 var CACHE = "ehpxo-v" + VERSION;
 var ASSETS = [
   "./",
   "./index.html",
-  "./favicon.svg",
+  "./favicon.svg?v=" + VERSION,
+  "./phu-ho.svg?v=" + VERSION,
+  "./xe-om.svg?v=" + VERSION,
+  "./town.svg?v=" + VERSION,
   "./manifest.webmanifest",
   "./css/style.css?v=" + VERSION,
   "./data/phu-ho.js?v=" + VERSION,
@@ -14,6 +17,22 @@ var ASSETS = [
   "./js/storage.js?v=" + VERSION,
   "./js/app.js?v=" + VERSION
 ];
+
+// Chỉ tải gói 3D khi người học yêu cầu trong Cài đặt.
+var WORLD = [
+  "./3d/", "./3d/style.css?v=6", "./3d/app.js?v=6", "./3d/kit.js?v=6",
+  "./3d/worlds.js?v=6", "./3d/quests.js?v=6", "./3d/vendor/three.module.min.js"
+];
+self.addEventListener("message", function (e) {
+  if (e.data !== "save-3d" || !e.ports[0]) return;
+  e.waitUntil(caches.open(CACHE).then(function (cache) {
+    return cache.addAll(WORLD);
+  }).then(function () {
+    e.ports[0].postMessage(true);
+  }).catch(function () {
+    e.ports[0].postMessage(false);
+  }));
+});
 
 self.addEventListener("install", function (e) {
   e.waitUntil(
@@ -30,7 +49,7 @@ self.addEventListener("activate", function (e) {
     caches.keys().then(function (keys) {
       return Promise.all(
         keys.map(function (k) {
-          return k === CACHE ? null : caches.delete(k);
+          return k === CACHE || !/^ehpxo-v\d+$/.test(k) ? null : caches.delete(k);
         })
       );
     }).then(function () {
@@ -44,31 +63,19 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf("/3d/") !== -1) return;
-
+  if (!url.href.startsWith(self.registration.scope)) return;
+  var path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then(function (res) {
-          if (res && res.ok) {
-            var copy = res.clone();
-            caches.open(CACHE).then(function (c) {
-              c.put("./index.html", copy);
-            });
-          }
-          return res;
-        })
-        .catch(function () {
-          return caches.match("./index.html").then(function (cached) {
-            return cached || caches.match("./");
-          });
-        })
-    );
+    var world = path === "3d/" || path === "3d/index.html";
+    if (!world && path && path !== "index.html") return;
+    e.respondWith(fetch(req).catch(function () {
+      return caches.match(world ? "./3d/" : "./index.html", { cacheName: CACHE });
+    }));
     return;
   }
 
   e.respondWith(
-    caches.match(req).then(function (cached) {
+    caches.match(req, { cacheName: CACHE }).then(function (cached) {
       return cached || fetch(req);
     })
   );

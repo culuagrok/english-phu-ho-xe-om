@@ -55,7 +55,7 @@
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(function () {
       toast.hidden = true;
-    }, 4500);
+    }, 2500);
   }
 
   function allPhrases(job) {
@@ -192,7 +192,7 @@
       esc(label) +
       '</p><h1 tabindex="-1">' +
       esc(title) +
-      "</h1></div></header>"
+      "</h1></div>" + (job ? '<a class="back pocket" href="#/saved" aria-label="Sổ tay">' + BOOK + '</a>' : "") + "</header>"
     );
   }
 
@@ -226,14 +226,14 @@
     return (
       '<button type="button" class="learned' +
       (on ? " is-on" : "") +
-      '" data-kind="' +
+      '" aria-label="Đánh dấu đã thuộc" data-kind="' +
       kind +
       '" data-id="' +
       esc(id) +
       '" aria-pressed="' +
       (on ? "true" : "false") +
       '">' +
-      (on ? "✓ Đã thuộc" : "Đánh dấu đã thuộc") +
+      (on ? "✓ Đã thuộc" : "Đánh dấu") +
       "</button>"
     );
   }
@@ -244,62 +244,112 @@
 
   /* ---------- Trang chủ ---------- */
 
-  function renderHome() {
-    document.title = "Học tiếng Anh — Phụ hồ & Xe ôm";
+  var BOOK = tabIcon("M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5z");
+  var SEARCH = tabIcon("M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6");
+  var ARROW = tabIcon("M4 12h16m-7-7 7 7-7 7");
+  var CUBE = tabIcon("M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10");
+
+  function worldLink(job) {
+    return '<a class="world-link" href="3d/' + (job ? "#" + job.id : "") + '">' +
+      '<span><strong>' + CUBE + 'Nhập vai 3D</strong>' +
+      (job ? (job.id === "xe-om" ? "Chở khách trong phố" : "Làm việc ở công trường") : "Luyện nói trong phố và ở công trường") +
+      '</span><img src="town.svg?v=9" alt=""></a>';
+  }
+
+  function renderHome(saved) {
+    document.title = saved ? "Sổ tay — Tiếng Anh đi làm" : "Học tiếng Anh — Phụ hồ & Xe ôm";
     var data = jobs();
     app.innerHTML =
       '<div class="wrap home">' +
-      '<p class="eyebrow">Dành cho điện thoại</p>' +
-      '<h1 tabindex="-1">Học tiếng Anh</h1>' +
-      '<p class="lede">Câu ngắn để nói lúc làm việc. Bấm <strong>Nghe</strong> để nghe tiếng Anh, rồi đọc theo phiên âm.</p>' +
+      (saved ? topbar(null, "#/", "Trang chủ", "Sổ tay") :
+        '<header class="brand"><img src="favicon.svg?v=9" width="44" height="44" alt="">' +
+        '<h1 tabindex="-1">Tiếng Anh đi làm</h1><a href="#/saved">' + BOOK + 'Sổ tay</a></header>') +
+      '<label class="lookup">' + SEARCH + '<input id="lookup" type="search" autocomplete="off" aria-label="Tìm câu hoặc từ" placeholder="' +
+      (saved ? "Tìm trong sổ tay" : "Tìm câu, từ tiếng Việt hoặc Anh") + '"></label>' +
+      '<div id="matches"></div>' +
+      (saved ? "" : '<div id="start"><h2 class="choose">Chọn nghề của bạn</h2>' +
       '<nav class="job-list" aria-label="Chọn nghề">' +
-      jobLink(data["phu-ho"], "worker", "Công trường: nhận việc, dụng cụ, an toàn, lương") +
-      jobLink(data["xe-om"], "motorbike", "Chạy xe: đón khách, chỉ đường, giá, tiền") +
-      "</nav>" +
-      '<ol class="steps" aria-label="Cách học">' +
-      '<li><span class="step-n" aria-hidden="true">1</span>Nghe câu, đọc theo phiên âm</li>' +
-      '<li><span class="step-n" aria-hidden="true">2</span>Lật thẻ từ, học từ Cấp 1 lên Cấp 3</li>' +
-      '<li><span class="step-n" aria-hidden="true">3</span>Làm bài kiểm tra 10 câu</li>' +
-      "</ol>" +
-      '<a class="exp-3d-btn" href="3d/">' +
-      '<span class="exp-3d-tag">Thử nghiệm 3D</span>' +
-      '<span class="exp-3d-title">Nhập vai Công trường &amp; Phố 3D</span>' +
-      '<span class="exp-3d-blurb">Chạm vào cái búa, mũ bảo hộ, đèn đỏ, khách Tây ngay trong khung cảnh 3D</span>' +
-      "</a>" +
-      '<p class="fine">Không cần đăng nhập. Mở một lần là xem lại được khi mất mạng. Máy chỉ lưu trên điện thoại: câu đã thuộc và điểm kiểm tra.</p>' +
+      jobLink(data["phu-ho"]) + jobLink(data["xe-om"]) + '</nav>' +
+      worldLink() +
+      '<h2 class="section-title">Cách học</h2>' +
+      '<ol class="steps">' +
+      '<li><span class="step-n">1</span>Nghe câu, đọc theo phiên âm.</li>' +
+      '<li><span class="step-n">2</span>Lật thẻ từ theo từng cấp.</li>' +
+      '<li><span class="step-n">3</span>Làm bài kiểm tra 10 câu.</li></ol>' +
+      '<p class="fine">Bài học 2D có thể xem lại khi mất mạng. Sổ tay, tiến độ và điểm chỉ lưu trên máy này.</p></div>') +
       "</div>";
+    if (saved) updateMatches();
   }
 
-  function jobLink(job, icon, blurb) {
-    if (!job) {
-      return '<p class="lede">Không tải được bài học.</p>';
-    }
+  function jobLink(job) {
+    if (!job) return '<p class="lede">Không tải được bài học.</p>';
     var store = window.Store.load(job.id);
     var phrases = allPhrases(job);
     var total = phrases.length + job.cards.length;
     var done = countLearned(phrases, store.phrases) + countLearned(job.cards, store.cards);
-    return (
-      '<a class="job-btn job-' +
-      job.id +
-      '" href="#/' +
-      job.id +
-      '">' +
-      '<span class="job-text"><span class="job-kicker">' +
-      esc(job.kicker) +
-      '</span><span class="job-title">' +
-      esc(job.title) +
-      '</span><span class="job-blurb">' +
-      esc(blurb) +
-      "</span></span>" +
-      pic(icon, "job") +
-      '<span class="job-progress">' +
-      bar(done, total, "Đã thuộc " + done + " trên " + total) +
-      "<span>Đã thuộc " +
-      done +
-      "/" +
-      total +
-      "</span></span></a>"
-    );
+    return '<a class="job-btn job-' + job.id + '" href="#/' + job.id + '">' +
+      '<img alt="" src="' + job.id + '.svg?v=9">' +
+      '<strong class="job-title">' + esc(job.title) + ARROW + '</strong>' +
+      '<span>' + phrases.length + ' câu · ' + job.cards.length + ' thẻ</span>' +
+      '<span class="job-progress">' + bar(done, total, "Đã thuộc " + done + " trên " + total) +
+      'Đã thuộc ' + done + '/' + total + '</span></a>';
+  }
+
+  // Tìm được cả khi gõ không dấu trên điện thoại.
+  function plain(text) {
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim();
+  }
+
+  function updateMatches() {
+    var term = plain(document.getElementById("lookup").value);
+    var start = document.getElementById("start");
+    var box = document.getElementById("matches");
+    if (start) {
+      start.hidden = !!term;
+      if (!term) { box.innerHTML = ""; return; }
+    }
+    var html = "";
+    var count = 0;
+    Object.keys(jobs()).forEach(function (key) {
+      var job = jobs()[key];
+      var store = window.Store.load(key);
+      var topics = {};
+      job.situations.forEach(function (sit) {
+        if (term && plain(sit.title).includes(term)) {
+          sit.phrases.forEach(function (p) { topics[p.id] = true; });
+        }
+      });
+      var list = job.cards.concat(allPhrases(job)).filter(function (item) {
+        if (!start && !store.saved[item.id]) return false;
+        return !term || topics[item.id] || plain(item.en).includes(term) || plain(item.vi).includes(term) || plain(item.say).includes(term);
+      });
+      if (!list.length) return;
+      count += list.length;
+      html += '<section class="situation"><h2>' + esc(job.title) + ' (' + list.length + ')</h2>';
+      list.forEach(function (item) {
+        html += phraseHtml(item, job, store);
+      });
+      html += '</section>';
+    });
+    if (!count) html = '<p class="empty-box" role="status">' + (term ?
+      'Chưa tìm thấy. Thử gõ ít chữ hơn nhé.' :
+      'Bấm biểu tượng đánh dấu bên cạnh câu hoặc thẻ từ để lưu vào đây. Bạn cũng có thể lưu câu khi nhập vai 3D.') + '</p>';
+    box.innerHTML = html;
+  }
+
+  app.addEventListener("input", function (e) {
+    if (e.target.id === "lookup") updateMatches();
+  });
+
+  function phraseHtml(p, job, store) {
+    return '<article class="phrase" data-job-id="' + job.id + '"><div class="phrase-row">' +
+      speakBtn(p.en, false) + '<div class="phrase-body"><p class="en" lang="en">' +
+      esc(p.en) + '</p><p class="vi">' + esc(p.vi) + '</p>' + sayLine(p.say) +
+      '</div></div><div class="phrase-actions">' +
+      (p.level ? learnedBtn("card", p.id, !!store.cards[p.id]) : learnedBtn("phrase", p.id, !!store.phrases[p.id])) +
+      '<button type="button" class="show-big" data-big-en="' + esc(p.en) + '" data-big-vi="' + esc(p.vi) +
+      '" aria-label="Phóng to cho người đối diện đọc: ' + esc(p.en) + '">Chữ to</button>' +
+      window.Store.bookmark(job.id, p, store) + '</div></article>';
   }
 
   /* ---------- Menu nghề ---------- */
@@ -338,6 +388,7 @@
       '<p class="stat-score">' +
       scoreLine +
       "</p></div>" +
+      worldLink(job) +
       '<h2 class="section-title">Học từ theo cấp</h2>' +
       '<nav class="level-list" aria-label="Chọn cấp từ vựng">';
 
@@ -424,7 +475,7 @@
     var html =
       '<div class="wrap">' +
       topbar(job, "#/" + job.id, job.title, "Câu giao tiếp") +
-      '<p class="lede">Bấm Nghe. Đọc theo dòng phiên âm. Bấm “Đã thuộc” khi nhớ câu.</p>' +
+      '<p class="lede">Nghe và đọc theo. Đánh dấu câu đã thuộc.</p>' +
       '<div class="toolbar" role="group" aria-label="Lọc câu và tốc độ đọc">' +
       '<button type="button" class="chip-btn' +
       (!onlyUnlearned ? " is-active" : "") +
@@ -444,7 +495,7 @@
       "</div>";
 
     if (visibleSits.length > 1) {
-      html += '<nav class="jump-list" aria-label="Nhảy nhanh tới tình huống">';
+      html += '<details class="jump"><summary>Chọn tình huống</summary><nav class="jump-list" aria-label="Nhảy nhanh tới tình huống">';
       visibleSits.forEach(function (sit) {
         html +=
           '<button type="button" class="jump-btn" data-jump="sit-' +
@@ -455,7 +506,7 @@
           esc(sit.title) +
           "</span></button>";
       });
-      html += "</nav>";
+      html += "</nav></details>";
     }
 
     if (!visibleSits.length) {
@@ -473,26 +524,7 @@
           esc(sit.title) +
           "</span></h2>";
         sit.phrases.forEach(function (p) {
-          html +=
-            '<article class="phrase"><div class="phrase-row">' +
-            speakBtn(p.en, false) +
-            '<div class="phrase-body"><p class="en" lang="en">' +
-            esc(p.en) +
-            '</p><p class="vi">' +
-            esc(p.vi) +
-            "</p>" +
-            sayLine(p.say) +
-            "</div></div>" +
-            '<div class="phrase-actions">' +
-            learnedBtn("phrase", p.id, !!store.phrases[p.id]) +
-            '<button type="button" class="show-big" data-big-en="' +
-            esc(p.en) +
-            '" data-big-vi="' +
-            esc(p.vi) +
-            '" aria-label="Phóng to cho người đối diện đọc: ' +
-            esc(p.en) +
-            '">Chữ to</button></div>' +
-            "</article>";
+          html += phraseHtml(p, job, store);
         });
         html += "</section>";
       });
@@ -616,9 +648,7 @@
       esc(levelLabel(job, level)) +
       "</strong>" +
       (lvInfo ? " · " + esc(lvInfo.name) : "") +
-      " · " +
-      levelCards.length +
-      " từ</p>" +
+      "</p>" +
       '<div class="seg seg-view" role="group" aria-label="Cách xem">' +
       '<button type="button" class="seg-btn' +
       (!isList ? " is-active" : "") +
@@ -682,6 +712,7 @@
           '</div></div><div class="word-actions">' +
           speakBtn(c.en, true) +
           learnedBtn("card", c.id, !!store.cards[c.id]) +
+          window.Store.bookmark(job.id, c, store) +
           "</div></li>";
       });
       html += "</ul></div>" + tabbar(job, "cards");
@@ -710,10 +741,11 @@
       '"><span class="flash-face" aria-live="polite">' +
       flashFaceHtml(card, flash.flipped) +
       "</span></button>" +
+      '<div class="listen-row"><button type="button" class="navbtn" data-card="prev">← Trước</button>' +
       speakBtn(card.en, true) +
-      '<div class="row2"><button type="button" class="navbtn" data-card="prev">← Trước</button>' +
       '<button type="button" class="navbtn" data-card="next">Sau →</button></div>' +
-      learnedBtn("card", card.id, !!store.cards[card.id]) +
+      '<div class="listen-row">' + learnedBtn("card", card.id, !!store.cards[card.id]) +
+      window.Store.bookmark(job.id, card, store) + '</div>' +
       '<div class="tools-below">' +
       tools +
       "</div></div>" +
@@ -1048,6 +1080,7 @@
 
     if (quiz.wrong.length) {
       html += '<section class="review-list"><h2>Câu cần xem lại (' + quiz.wrong.length + ")</h2>";
+      var progress = window.Store.load(job.id);
       quiz.wrong.forEach(function (w) {
         html +=
           '<article class="phrase"><div class="phrase-row">' +
@@ -1059,6 +1092,8 @@
           "</p>" +
           sayLine(w.say) +
           "</div></div>" +
+          '<div class="listen-row">' + learnedBtn(w.kind, w.id, !!progress[w.kind === "card" ? "cards" : "phrases"][w.id]) +
+          window.Store.bookmark(job.id, w, progress) + '</div>' +
           (w.kind === "card" ? speakBtn(w.en, true) : "") +
           "</article>";
       });
@@ -1074,7 +1109,7 @@
   function parseHash() {
     var hash = (location.hash || "#/").replace(/^#/, "");
     var parts = hash.split("/").filter(Boolean);
-    var job = parts[0] ? jobs()[parts[0]] : null;
+    var job = Object.prototype.hasOwnProperty.call(jobs(), parts[0]) ? jobs()[parts[0]] : null;
     return { parts: parts, job: job };
   }
 
@@ -1091,8 +1126,9 @@
     opts = opts || {};
     var y = opts.keepScroll ? window.scrollY : 0;
     var cur = parseHash();
-    if (!cur.parts.length || !cur.job) {
-      renderHome();
+    document.body.dataset.job = cur.job ? cur.job.id : "";
+    if (!cur.job) {
+      renderHome(cur.parts[0] === "saved");
     } else {
       var view = cur.parts[1] || "home";
       if (view === "phrases") renderPhrases(cur.job);
@@ -1125,7 +1161,7 @@
     else flash.index = (flash.index - 1 + n) % n;
     flash.flipped = false;
     window.Speech.stop();
-    render();
+    render({ keepScroll: true });
   }
 
   function handleSpeak(speakEl) {
@@ -1189,6 +1225,17 @@
     var t = targetEl(e);
     if (!t || !t.closest) return;
 
+    var saveBtn = t.closest("[data-save]");
+    if (saveBtn) {
+      var saved = window.Store.toggleSaved(saveBtn.dataset.owner, saveBtn.dataset.save);
+      var changed = saved !== (saveBtn.getAttribute("aria-pressed") === "true");
+      saveBtn.setAttribute("aria-pressed", String(saved));
+      if (!changed) showToast("Máy này không lưu được sổ tay.");
+      else if (parseHash().parts[0] === "saved") updateMatches();
+      else showToast(saved ? "Đã lưu vào sổ tay." : "Đã bỏ khỏi sổ tay.");
+      return;
+    }
+
     var speakEl = t.closest("[data-speak]");
     if (speakEl) {
       e.preventDefault();
@@ -1217,6 +1264,7 @@
 
     var jumpEl = t.closest("[data-jump]");
     if (jumpEl) {
+      jumpEl.closest("details").open = false;
       var target = document.getElementById(jumpEl.getAttribute("data-jump"));
       if (target && target.scrollIntoView) {
         var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1271,6 +1319,8 @@
     var learned = t.closest("[data-kind]");
     if (learned) {
       var cur = parseHash();
+      var owner = learned.closest("[data-job-id]");
+      if (owner) cur.job = jobs()[owner.dataset.jobId];
       if (!cur.job) return;
       var id = learned.getAttribute("data-id");
       var kind = learned.getAttribute("data-kind");
@@ -1287,7 +1337,7 @@
       window.Store.save(cur.job.id, store);
       learned.classList.toggle("is-on", on);
       learned.setAttribute("aria-pressed", on ? "true" : "false");
-      learned.textContent = on ? "✓ Đã thuộc" : "Đánh dấu đã thuộc";
+      learned.textContent = on ? "✓ Đã thuộc" : "Đánh dấu";
       updateLearnedCounts(cur.job, kind, store);
       return;
     }
@@ -1429,7 +1479,21 @@
     { passive: true }
   );
 
+  window.addEventListener("pageshow", function (e) {
+    if (!e.persisted) return;
+    if (document.getElementById("lookup")) updateMatches();
+    else {
+      var job = parseHash().job;
+      if (!job) return;
+      var data = window.Store.load(job.id);
+      app.querySelectorAll("[data-save]").forEach(function (btn) {
+        btn.setAttribute("aria-pressed", String(!!data.saved[btn.dataset.save]));
+      });
+    }
+  });
+
   window.addEventListener("hashchange", function () {
+    toast.hidden = true;
     closeBigModal();
     window.Speech.stop();
     var cur = parseHash();
